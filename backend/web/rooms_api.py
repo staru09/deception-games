@@ -152,10 +152,10 @@ async def _stream(ws, state, room, user):
     try:
         last = None
         while (hub := state.runner.hub(room.id)) is None:
-            with state.rooms.lock:
-                now, status = view(room, user), room.status
+            with state.rooms.lock:  # as text: the view shares the room's settings dict, changed in place
+                now, status = json.dumps({"type": "room", "room": view(room, user)}), room.status
             if now != last:
-                await ws.send_json({"type": "room", "room": now})
+                await ws.send_text(now)
                 last = now
             if status == "cancelled":
                 return

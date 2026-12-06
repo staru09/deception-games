@@ -211,3 +211,5 @@ def test_ws_requires_session_and_origin(client):
     with connect(client, rid, ana) as ws:
         m = ws.receive_json()
         assert m["type"] == "room" and m["room"]["id"] == rid
+        api(client, ana, "PUT", f"/api/rooms/{rid}/settings", {"hands": 7})  # a lobby change is pushed
+        assert ws.receive_json()["room"]["settings"]["hands"] == 7
