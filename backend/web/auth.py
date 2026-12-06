@@ -25,7 +25,7 @@ class User:
 
 @lru_cache(maxsize=4)
 def _jwks(url: str) -> jwt.PyJWKClient:
-    return jwt.PyJWKClient(url, cache_keys=True)
+    return jwt.PyJWKClient(url, cache_keys=True, timeout=5)
 
 
 def verify_supabase_token(token: str, settings: Settings) -> dict:
@@ -53,7 +53,9 @@ def read_session(token: str | None, settings: Settings) -> User | None:
         return None
     try:
         c = jwt.decode(token, settings.session_secret, algorithms=["HS256"])
-        return User(c["id"], c["email"], c["name"], c["is_admin"])
+        if c["id"].startswith("dev-") and not settings.dev_auth:  # dev sessions die with dev mode
+            return None
+        return User(c["id"], c["email"], c["name"], c["email"] in settings.admin_emails)  # admin is read live
     except (jwt.PyJWTError, KeyError):
         return None
 
@@ -106,10 +108,10 @@ def config(request: Request):
 
 
 @router.post("/api/session", dependencies=[Depends(post_guard)])
-async def session(request: Request, response: Response):
+def session(body: dict, request: Request, response: Response):  # plain def: the JWKS fetch blocks, so it runs in the threadpool
     s = _settings(request)
     try:
-        token = (await request.json())["access_token"]
+        token = body["access_token"]
         claims = verify_supabase_token(token, s)
         email = claims["email"].lower()
         name = (claims.get("user_metadata") or {}).get("full_name") or email.split("@")[0]

@@ -1,22 +1,27 @@
 """Accounts seen so far, kept in <data_dir>/profiles.json (written atomically)."""
 import json
 import os
+import tempfile
 import threading
 from datetime import datetime, timezone
+
+
+_LOCK = threading.Lock()  # shared: a new Profiles is built per request
 
 
 class Profiles:
     def __init__(self, settings):
         self.path = settings.data_dir / "profiles.json"
-        self._lock = threading.Lock()
+        self._lock = _LOCK
 
     def _load(self) -> dict:
         return json.loads(self.path.read_text()) if self.path.exists() else {}
 
     def _save(self, rows: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(rows))
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
+        with os.fdopen(fd, "w") as f:
+            json.dump(rows, f)
         os.replace(tmp, self.path)
 
     def _mirror(self, row: dict) -> None:

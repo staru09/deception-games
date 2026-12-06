@@ -100,3 +100,29 @@ def test_profiles(client):
     p.set_consent("dev-ana")
     assert p.get("dev-ana")["consented_at"] and len(p.all()) == 1
     assert client.get("/api/me").json()["consented"] is True
+
+
+def test_admin_is_read_live(client, monkeypatch):
+    from web.app import create_app
+    dev_login(client, "admin")
+    monkeypatch.setenv("ARENA_ADMIN_EMAILS", "")
+    client.app.state.settings = create_app().state.settings
+    assert client.get("/api/me").json()["is_admin"] is False
+
+
+def test_dev_session_dies_with_dev_mode(client, monkeypatch):
+    from web.app import create_app
+    dev_login(client, "ana")
+    monkeypatch.setenv("ARENA_DEV_AUTH", "0")
+    client.app.state.settings = create_app().state.settings
+    assert client.get("/api/me").status_code == 401
+
+
+def test_profiles_concurrent_upserts(client):
+    from concurrent.futures import ThreadPoolExecutor
+    from web.auth import User
+    from web.profiles import Profiles
+    s = client.app.state.settings
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(lambda i: Profiles(s).upsert(User(f"u{i}", f"u{i}@x", f"u{i}", False)), range(40)))
+    assert len(Profiles(s).all()) == 40
