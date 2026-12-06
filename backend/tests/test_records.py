@@ -57,15 +57,6 @@ def fake(request):
     fake.server.server_close()
 
 
-@pytest.fixture(autouse=True)
-def clean_records(monkeypatch):
-    for var in ("SUPABASE_URL", "SUPABASE_SERVICE_KEY", "SUPABASE_ANON_KEY", "SUPABASE_JWT_SECRET"):
-        monkeypatch.delenv(var, raising=False)
-    records.reset()
-    yield
-    records.reset()
-
-
 @pytest.fixture
 def fake_400():
     fake = Fake(statuses=[400])

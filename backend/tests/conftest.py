@@ -6,7 +6,18 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # backend/, for `import web`
 
+import records  # noqa: E402
 from web.app import create_app  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def no_real_supabase(monkeypatch):
+    # a developer's exported keys must never reach a test; tests that need a fake set their own
+    for var in ("SUPABASE_URL", "SUPABASE_SERVICE_KEY", "SUPABASE_ANON_KEY", "SUPABASE_JWT_SECRET"):
+        monkeypatch.delenv(var, raising=False)
+    records.reset()
+    yield
+    records.reset()
 
 
 @pytest.fixture
