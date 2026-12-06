@@ -51,3 +51,13 @@
 .play .pill:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 .play .pill:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
 .play .pill.quiet { background: #fff; }
+
+/* Poker: one card under the table, grid-area unused (the page is not the Senate grid) */
+.play.poker { grid-template-columns: minmax(0, 1fr); grid-area: auto; }
+.bet-box { display: grid; gap: 8px; }
+.bet-row { display: flex; align-items: center; gap: 10px; }
+.bet-row input[type=range] { flex: 1; min-width: 0; accent-color: var(--red); height: 28px; }
+.bet-row .amount { width: 5.5em; box-sizing: border-box; padding: 6px 8px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font: 800 15px 'Nunito', system-ui, sans-serif; }
+.play .pill.small { min-height: 32px; padding: 2px 12px; font-size: 13.5px; box-shadow: 0 3px 0 var(--ink); }
+.play .pill.send { background: var(--green); color: #fff; justify-self: start; }
+#app.room .felt { min-height: 340px; }   /* the move must fit on screen under the table */
