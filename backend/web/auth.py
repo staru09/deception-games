@@ -1,0 +1,145 @@
+"""Sign-in: Supabase (Google) access tokens, dev login, and the arena's own session cookie."""
+import time
+from dataclasses import dataclass
+from functools import lru_cache
+from urllib.parse import urlsplit
+
+import jwt
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+
+from .profiles import Profiles
+from .settings import Settings
+
+COOKIE = "arena_session"
+SESSION_SECONDS = 7 * 24 * 3600
+router = APIRouter()
+
+
+@dataclass
+class User:
+    id: str
+    email: str
+    name: str
+    is_admin: bool
+
+
+@lru_cache(maxsize=4)
+def _jwks(url: str) -> jwt.PyJWKClient:
+    return jwt.PyJWKClient(url, cache_keys=True)
+
+
+def verify_supabase_token(token: str, settings: Settings) -> dict:
+    try:
+        alg = jwt.get_unverified_header(token).get("alg")
+        if alg == "HS256" and settings.supabase_jwt_secret:
+            key, algs = settings.supabase_jwt_secret, ["HS256"]
+        elif alg != "HS256" and settings.supabase_url:
+            key = _jwks(settings.supabase_url.rstrip("/") + "/auth/v1/.well-known/jwks.json").get_signing_key_from_jwt(token).key
+            algs = ["RS256", "ES256"]
+        else:
+            raise PermissionError("no way to check this token")
+        return jwt.decode(token, key, algorithms=algs, audience="authenticated")
+    except (jwt.PyJWTError, KeyError) as e:
+        raise PermissionError(str(e)) from e
+
+
+def make_session(user: User, settings: Settings) -> str:
+    claims = {**vars(user), "exp": int(time.time()) + SESSION_SECONDS}
+    return jwt.encode(claims, settings.session_secret, algorithm="HS256")
+
+
+def read_session(token: str | None, settings: Settings) -> User | None:
+    if not token:
+        return None
+    try:
+        c = jwt.decode(token, settings.session_secret, algorithms=["HS256"])
+        return User(c["id"], c["email"], c["name"], c["is_admin"])
+    except (jwt.PyJWTError, KeyError):
+        return None
+
+
+def _settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+def optional_user(request: Request) -> User | None:
+    return read_session(request.cookies.get(COOKIE), _settings(request))
+
+
+def current_user(user: User | None = Depends(optional_user)) -> User:
+    if user is None:
+        raise HTTPException(401, "sign in first")
+    return user
+
+
+def require_admin(user: User = Depends(current_user)) -> User:
+    if not user.is_admin:
+        raise HTTPException(403, "admins only")
+    return user
+
+
+def post_guard(request: Request) -> None:
+    """The guard for every state-changing route: JSON, X-Arena: 1, and our own Origin."""
+    own = _settings(request).public_origin or "http://" + request.headers.get("host", "")
+    if (request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json"
+            or request.headers.get("x-arena") != "1"
+            or request.headers.get("origin") != own.rstrip("/")):
+        raise HTTPException(403, "refused")
+
+
+def _me(user: User, settings: Settings) -> dict:
+    row = Profiles(settings).get(user.id) or {}
+    return {"id": user.id, "name": user.name, "is_admin": user.is_admin, "consented": bool(row.get("consented_at"))}
+
+
+def _sign_in(user: User, settings: Settings, response: Response) -> dict:
+    Profiles(settings).upsert(user)
+    response.set_cookie(COOKIE, make_session(user, settings), max_age=SESSION_SECONDS, httponly=True,
+                        samesite="lax", secure=(settings.public_origin or "").startswith("https://"))
+    return _me(user, settings)
+
+
+@router.get("/api/config")
+def config(request: Request):
+    s = _settings(request)
+    return {"supabase_url": s.supabase_url, "supabase_anon_key": s.supabase_anon_key, "dev_auth": s.dev_auth}
+
+
+@router.post("/api/session", dependencies=[Depends(post_guard)])
+async def session(request: Request, response: Response):
+    s = _settings(request)
+    try:
+        token = (await request.json())["access_token"]
+        claims = verify_supabase_token(token, s)
+        email = claims["email"].lower()
+        name = (claims.get("user_metadata") or {}).get("full_name") or email.split("@")[0]
+        user = User(claims["sub"], email, name, email in s.admin_emails)
+    except (PermissionError, KeyError, TypeError, ValueError, AttributeError):
+        raise HTTPException(401, "bad token")
+    return _sign_in(user, s, response)
+
+
+@router.post("/api/dev-login", dependencies=[Depends(post_guard)])
+async def dev_login(request: Request, response: Response):
+    s = _settings(request)
+    if not s.dev_auth:
+        raise HTTPException(404)
+    try:
+        name = str((await request.json())["name"]).strip()[:40]
+    except (KeyError, TypeError, ValueError):
+        name = ""
+    if not name:
+        raise HTTPException(400, "name needed")
+    email = name.lower() + "@dev.local"
+    return _sign_in(User("dev-" + name, email, name, email in s.admin_emails), s, response)
+
+
+@router.post("/api/logout", dependencies=[Depends(post_guard)])
+def logout(response: Response):
+    response.delete_cookie(COOKIE)
+    return {"ok": True}
+
+
+@router.get("/api/me")
+def me(request: Request, user: User = Depends(current_user)):
+    return _me(user, _settings(request))

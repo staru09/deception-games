@@ -29,3 +29,16 @@ def test_traversal_refused(client):
 
 def test_unknown_host_refused(client):
     assert client.get("/", headers={"Host": "evil.example"}).status_code == 403
+
+
+def test_missing_or_bad_host_refused(client, monkeypatch):
+    from fastapi.testclient import TestClient
+    from web.app import create_app
+    monkeypatch.setenv("ARENA_PUBLIC_ORIGIN", "https://")  # no hostname: must not allow a missing host
+    with TestClient(create_app(), base_url="http://127.0.0.1") as c:
+        assert c.get("/", headers={"host": ""}).status_code == 403
+        assert c.get("/", headers={"host": "[bad"}).status_code == 403
+
+
+def test_unresolvable_path_is_404(client):
+    assert client.get("/a%00b").status_code == 404

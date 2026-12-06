@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
+from .auth import router as auth_router
 from .settings import Settings
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
@@ -23,7 +24,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     allowed_hosts = set(LOOPBACK_NAMES)
     if settings.public_origin:
-        allowed_hosts.add(urlsplit(settings.public_origin).hostname)
+        try:
+            public_host = urlsplit(settings.public_origin).hostname
+        except ValueError:
+            public_host = None
+        if public_host:
+            allowed_hosts.add(public_host)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -33,7 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             hostname = urlsplit("http://" + request.headers.get("host", "")).hostname
         except ValueError:
             hostname = None
-        if hostname not in allowed_hosts:
+        if not hostname or hostname not in allowed_hosts:
             response = JSONResponse({"error": "open http://127.0.0.1:8000/"}, status_code=403)
         else:
             response = await call_next(request)
@@ -44,12 +50,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"  # and no CORS header, ever
         return response
 
+    app.include_router(auth_router)
+
     @app.get("/{path:path}")
     async def site(path: str, request: Request):
         url_path = "/" + path
         if url_path in MISINFORMATION_PAGES:
             return FileResponse(FRONTEND_DIR / "mafia" / "index.html")
-        file = (FRONTEND_DIR / path).resolve()
+        try:
+            file = (FRONTEND_DIR / path).resolve()
+        except (OSError, ValueError):  # e.g. a null byte
+            return Response(status_code=404)
         if file != FRONTEND_DIR and FRONTEND_DIR not in file.parents:
             return Response(status_code=404)
         if (file.is_dir() or url_path == "/misinformation") and not url_path.endswith("/"):  # relative URLs in the page need the slash

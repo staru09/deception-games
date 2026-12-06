@@ -22,7 +22,7 @@ def client(tmp_path, monkeypatch):
         monkeypatch.setenv(var, str(tmp_path / name))
     for var, value in {"ARENA_DEV_AUTH": "1", "ARENA_AGENT_PACE": "0",
                        "OPENROUTER_BASE_URL": "http://127.0.0.1:9",
-                       "ARENA_SESSION_SECRET": "test-secret",
+                       "ARENA_SESSION_SECRET": "test-session-secret-0123456789abcdef",
                        "ARENA_ADMIN_EMAILS": "admin@dev.local"}.items():
         monkeypatch.setenv(var, value)
     # base_url keeps the Host allowlist real; requests that need it send Origin: http://127.0.0.1
