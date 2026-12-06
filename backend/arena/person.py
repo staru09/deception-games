@@ -3,6 +3,8 @@ import threading
 import time
 import uuid
 
+from arena.agent import STOP, Stopped
+
 TIMEOUTS_BEFORE_TAKEOVER = 3
 
 
@@ -17,13 +19,19 @@ class Channel:
 
     def ask(self, kind, payload, timeout_s):
         deadline = time.time() + timeout_s
+        end = time.monotonic() + timeout_s
         with self._cond:
             self._open = {"id": uuid.uuid4().hex, "kind": kind, "payload": payload, "deadline": deadline}
             self._answer = None
             self._cond.notify_all()
-            while self._answer is None and (left := deadline - time.time()) > 0:
-                self._cond.wait(left)
-            answer, self._open = self._answer, None
+            try:
+                while self._answer is None and (left := end - time.monotonic()) > 0:
+                    if STOP.is_set():
+                        raise Stopped("the launcher was stopped")
+                    self._cond.wait(min(left, 0.1))  # short slices: a stop must not wait out the timeout
+                answer = self._answer
+            finally:
+                self._open = None
             return answer[0] if answer else None
 
     def open(self):

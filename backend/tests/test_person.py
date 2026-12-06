@@ -2,7 +2,9 @@ import random
 import threading
 import time
 
-from arena.agent import Agent
+import pytest
+
+from arena.agent import STOP, Agent, Stopped
 from arena.person import Channel, PersonSeat
 
 MOCK = {"model_name": "mock"}
@@ -53,9 +55,27 @@ def test_late_answer_is_ignored():
     r = wait_open(ch)
     t.join()
     assert ch.answer(r["id"], "late") is False
-    t2, out2 = asking(ch, timeout=0.2)
+    t2, out2 = asking(ch, timeout=2)
+    r2 = wait_open(ch)
+    assert r2["id"] != r["id"]
+    assert ch.answer(r2["id"], "on time") is True
     t2.join()
-    assert out == out2 == [None]
+    assert out == [None] and out2 == ["on time"]
+
+
+def test_stop_wakes_blocked_request_without_takeover(tmp_path):
+    s, made, _ = seat(tmp_path, [])
+    ch = Channel()
+    s.ask_person = ch.ask
+    s.timeouts = {"choice": 30}
+    threading.Timer(0.2, STOP.set).start()
+    t = time.monotonic()
+    try:
+        with pytest.raises(Stopped):
+            s.request("choice", {})
+    finally:
+        STOP.clear()
+    assert time.monotonic() - t < 1 and not made and s.missed == 0 and ch.open() is None
 
 
 class Log:
