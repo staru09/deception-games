@@ -100,6 +100,10 @@ class Rooms:
     def can_create(self, user: User) -> str | None:
         if user.is_admin:
             return None
+        with self.lock:
+            return self._can_create(user)
+
+    def _can_create(self, user: User) -> str | None:
         mine = [r for r in self.rooms.values() if r.host_id == user.id]
         if sum(r.status in ("lobby", "running") for r in mine) >= MAX_OPEN:
             return f"you can have at most {MAX_OPEN} rooms open"
@@ -130,6 +134,8 @@ class Rooms:
                 raise RoomError(400, f"{room.game} needs {lo}-{hi} seats" if lo != hi else f"{room.game} needs {lo} seats")
             known, new = _models(), []
             for i, s in enumerate(seats):
+                if not isinstance(s, dict) or not all(isinstance(s.get(k), (str, type(None))) for k in ("kind", "model", "role")):
+                    raise RoomError(400, "a seat is an object of text fields")
                 kind, role = s.get("kind"), s.get("role")
                 if kind not in ("person", "agent"):
                     raise RoomError(400, "a seat is a person or an agent")
@@ -181,7 +187,7 @@ class Rooms:
     # ---- people
     def join(self, invite: str, user: User) -> Room:
         with self.lock:
-            room = next((r for r in self.rooms.values() if secrets.compare_digest(r.invite, str(invite))), None)
+            room = next((r for r in self.rooms.values() if secrets.compare_digest(r.invite.encode(), str(invite).encode())), None)
             if not room:
                 raise RoomError(404, "no such invite")
             self._in_lobby(room)
@@ -256,7 +262,9 @@ class Rooms:
         with self.lock:
             if status not in ("finished", "cancelled"):
                 raise ValueError(status)
-            self.get(room_id).status = status
+            room = self.get(room_id)
+            if room.status == "running":  # a cancelled room stays cancelled
+                room.status = status
 
     def cancel(self, room_id: str, user: User) -> Room:
         with self.lock:
@@ -289,7 +297,6 @@ def view(room: Room, user: User | None) -> dict:
         return {"id": room.id, "game": room.game, "status": room.status, "invite": room.invite, "seats": seats,
                 "settings": room.settings, "created_at": room.created_at, "you": you,
                 "seats_total": len(room.seats)}
-    filled = [s for s in room.seats if s.kind == "agent" or s.user_id]
     return {"id": room.id, "game": room.game, "status": room.status, "seats_total": len(room.seats),
-            "seats_filled": len(filled), "seats_ready": sum(s.kind == "agent" or s.ready for s in filled), "you": you,
+            "you": {"ready": mine.ready} if mine else None,
             "settings": {k: v for k, v in room.settings.items() if k != "default_model"}}

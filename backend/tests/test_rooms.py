@@ -192,10 +192,33 @@ def test_view_hides_seat_types():
     rooms.join(r.invite, person(1))
     rooms.set_ready(r.id, person(1), True)
     v = view(r, person(1))
-    assert v["seats_total"] == 4 and v["seats_filled"] == 4 and v["seats_ready"] == 3
-    assert v["you"] == {"seat_no": 1, "ready": True} and view(r, None)["you"] is None
+    assert v["seats_total"] == 4 and v["you"] == {"ready": True} and view(r, None)["you"] is None
+    assert not {"seats_filled", "seats_ready"} & v.keys()
+    other = rooms.create("mafia", ADMIN)  # same seat count, other person/agent mix
+    rooms.set_seats(other.id, ADMIN, [{"kind": "person"}] + [{"kind": "agent"}] * 3)
+    assert {**view(other, None), "id": 0} == {**view(r, None), "id": 0}
     text = json.dumps(v) + json.dumps(view(r, None))
     for bad in ("agent", "person", "gpt-5", "Player1", "Hosty", "u1", '"h"', "mock"):
         assert bad not in text
     assert "mock" in json.dumps(view(r, HOST)) and view(r, HOST)["seats"][2]["model"] == "openai/gpt-5"
     assert view(r, ADMIN)["seats"]  # admins see everything
+
+
+def test_bad_input_is_400():
+    rooms = Rooms()
+    r = rooms.create("mafia", HOST)
+    assert code(lambda: rooms.join("\u00e9\u4e2d", person(1))) == 404
+    for bad in ("x", None, {"kind": 1}, {"kind": "agent", "model": 5}, {"kind": "agent", "role": ["mafia"]}):
+        assert code(lambda: rooms.set_seats(r.id, HOST, [{"kind": "person"}, {"kind": "agent"}, {"kind": "agent"}, bad])) == 400
+
+
+def test_finish_only_from_running():
+    rooms = Rooms()
+    r = rooms.create("senate", HOST)
+    rooms.finish(r.id, "finished")
+    assert r.status == "lobby"
+    rooms.set_ready(r.id, HOST, True)
+    rooms.start(r.id, HOST)
+    rooms.cancel(r.id, HOST)
+    rooms.finish(r.id, "finished")
+    assert r.status == "cancelled"
