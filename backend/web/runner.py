@@ -33,6 +33,7 @@ MAFIA = {"mafia", "misinformation"}  # one engine, run_autonomous.py
 PLAYABLE = {"senate", "poker", *MAFIA}  # games a room can start
 PERSON = "person"
 LAUNCHER_EXIT_S = 30  # after game_over the launcher waits for its players, then records the game
+LAUNCH_S = 30  # how long a launcher may take to make its game
 SHUTDOWN_S = 3  # a stopped launcher marks its game aborted, then its group is killed
 MIXED_GAMES = ("senate", "poker", "mafia")  # data dirs; misinformation shares Mafia's
 
@@ -159,16 +160,25 @@ class Runner:
                  **({"variant": MISINFORMATION_VARIANT} if room.game == "misinformation" else {})}
         table_path = root / "rooms" / f"{room.id}.json"
         table_path.write_text(json.dumps(table, indent=1))
-        log_path = root / "rooms" / f"{room.id}.log"  # the launcher's errors
+        # rounds end in a death, a save or a tie: at most about one per seat, each a day, a night and their votes
+        timeout = max(30, len(room.seats) * (s["day_minutes"] + s["night_minutes"] + 3 * s["mafia_vote_s"] / 60 + 1) + 10)
+        log_path = root / "rooms" / f"{room.id}.log"  # all it prints: a file, so it never blocks on a full pipe
+        bridges = {}
         with self.launch_lock, open(log_path, "w") as log:
+            # its own process group, which the takeover agents join: one killpg ends them all
             proc = subprocess.Popen([sys.executable, "-u", "run_autonomous.py", str(table_path), "--games", "1",
-                                     "--room", room.id], cwd=run.BACKEND_DIR, env=self._mafia_env(root),
-                                    stdout=subprocess.PIPE, stderr=log, text=True, start_new_session=True)
+                                     f"--room={room.id}", f"--timeout-minutes={timeout}"],  # an id may start with "-"
+                                    cwd=run.BACKEND_DIR, env=self._mafia_env(root), stdout=log,
+                                    stderr=subprocess.STDOUT, process_group=0)
             self.launches[room.id] = proc
-            started = next((m for line in proc.stdout if (m := re.match(r"Game (\d+): started", line))), None)
+            end = time.monotonic() + LAUNCH_S
+            while not (started := re.search(r"^Game (\d+): started$", log_path.read_text(), re.MULTILINE)) \
+                    and proc.poll() is None and time.monotonic() < end:
+                time.sleep(0.05)
         try:
             if not started:
-                raise RuntimeError(f"the Mafia launcher failed, see {log_path}")
+                raise RuntimeError(f"the Mafia launcher did not start a game ({log_path}): "
+                                   + log_path.read_text()[-500:])
             game_dir = root / started[1]
             config = json.loads((game_dir / "config.json").read_text())
 
@@ -187,12 +197,14 @@ class Runner:
                                                   for p in config["players"]],
                                       **{k: config[k] for k in (VARIANT_KEY, DAYTIME_MINUTES_KEY,
                                                                 NIGHTTIME_MINUTES_KEY) if k in config}}, self.loop)
-            bridges = {name: Bridge(game_dir, name, hub.channel(name), {"vote": s["mafia_vote_s"]},
-                                    s["default_model"], self._spawn_agent(room, seat, root, game_dir))
-                       for name, seat in seat_of.items() if seat.kind == PERSON}
-            for bridge in bridges.values():
-                bridge.start()
+            for name, seat in seat_of.items():
+                if seat.kind == PERSON:
+                    bridges[name] = Bridge(game_dir, name, hub.channel(name), {"vote": s["mafia_vote_s"]},
+                                           s["default_model"], self._spawn_agent(room, seat, root, game_dir))
+                    bridges[name].start()
         except Exception:
+            for bridge in bridges.values():
+                bridge.stop()
             self._kill(room.id)
             raise
         self.bridges[room.id] = bridges
@@ -209,9 +221,10 @@ class Runner:
         def spawn(name):  # like run_autonomous.play() starts a player
             self._record_takeover(room, seat)
             with open(game_dir / f"console_{name}.txt", "a") as console:
-                self.agents.setdefault(room.id, []).append(subprocess.Popen(
+                self.agents.setdefault(room.id, []).append(subprocess.Popen(  # in the launcher's group
                     [sys.executable, "-u", "llm_interface.py", game_dir.name, name], cwd=run.BACKEND_DIR,
-                    env=self._mafia_env(root), stdout=console, stderr=subprocess.STDOUT, start_new_session=True))
+                    env=self._mafia_env(root), stdout=console, stderr=subprocess.STDOUT,
+                    process_group=self.launches[room.id].pid))
         return spawn
 
     def _tail(self, room, proc, game_dir, hub):
@@ -261,9 +274,7 @@ class Runner:
                 with suppress(ProcessLookupError):
                     os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
-            if proc.stdout:
-                proc.stdout.close()
-        for agent in self.agents.get(room_id, []):
+        for agent in self.agents.get(room_id, []):  # in that group; killed (and reaped) here too, being ours
             agent.kill()
             agent.wait()
 

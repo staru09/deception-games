@@ -53,6 +53,7 @@ REPO_DIR = Path(__file__).resolve().parent
 os.environ.setdefault("LLMAFIA_GAMES_DIR", "./autonomous_games")
 
 import argparse
+import atexit
 import json
 try:
     import fcntl  # several launchers (one per room) may share a games dir: see update_index
@@ -344,6 +345,14 @@ def mark_unfinished_games_aborted():
                 update_index(game["id"], winner=ABORTED)
 
 
+def end_room_group():
+    """The web server starts a room's launcher as the leader of a process group, and the agents that
+    take over a person's seat in it. However the launcher ends (game over, its timeout, a stop), they
+    end with it: an agent left alone would go on calling its model."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)  # not this process: it is exiting anyway
+    os.killpg(os.getpgrp(), signal.SIGTERM)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     parser.add_argument("table_config", nargs="?", help="path to the table config (json)")
@@ -379,6 +388,8 @@ def main():
         print(f"Note: {DEEPGRAM_API_KEY_KEYWORD} is not set, so the moderator will not speak",
               flush=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that `finally` stops the games
+    if args.room and os.getpgrp() == os.getpid():
+        atexit.register(end_room_group)
     if not args.room:  # the games of other rooms run on; the web server marks those it left at its start
         mark_unfinished_games_aborted()
     parallel = max(1, min(args.parallel, args.games))

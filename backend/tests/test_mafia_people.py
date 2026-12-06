@@ -13,7 +13,13 @@ from web.app import create_app
 
 import mafia_person
 
-BANNED = ("person", "mock", "agent", "model", "admin@", "dev-admin")
+BANNED = ("person", "mock", "agent", "model", "admin@", "dev-admin", "ben@", "dev-ben")
+
+
+@pytest.fixture(autouse=True)
+def no_vote_delay(monkeypatch):  # the person's vote is held back like an agent's; not in tests that don't check it
+    monkeypatch.setattr(mafia_person, "VOTE_DELAY_S", (0, 0))
+    monkeypatch.setattr(mafia_person, "TIMEOUT_JITTER_S", 0)
 
 
 # ---- the bridge on a game dir that the test drives by hand
@@ -80,7 +86,8 @@ def test_villager_cannot_chat_at_night(tmp_path):
         ann.stop()
 
 
-def test_doctor_options_skip_last_protected(tmp_path):
+def test_doctor_options_skip_last_protected(tmp_path, monkeypatch):
+    monkeypatch.setattr(mafia_person, "VOTE_DELAY_S", (0.5, 0.5))
     d = fake_game(tmp_path, PLAYERS)
     (d / "Bo_private.txt").write_text("Night 1: you protected Cy.\n")
     channel = Channel()
@@ -91,10 +98,32 @@ def test_doctor_options_skip_last_protected(tmp_path):
         request = wait_for(channel.open)
         assert request["kind"] == "vote"
         assert request["payload"] == {"phase": "night", "role_task": "protect", "options": ["Ann", "Bo", "Di"]}
+        opened = time.monotonic()
         channel.answer(request["id"], "Bo")
         assert wait_for(lambda: (d / "Bo_vote.txt").read_text()) == "Bo\n"
+        assert time.monotonic() - opened > 0.4  # a fast click is held back as long as an agent takes
     finally:
         bo.stop()
+
+
+class Broken(Channel):
+    def ask(self, kind, payload, timeout_s):
+        raise RuntimeError("boom")
+
+
+def test_error_still_votes(tmp_path):
+    d = fake_game(tmp_path, PLAYERS)
+    cy = mafia_person.Bridge(d, "Cy", Broken(), {"vote": 1}, "mock", lambda name: None)
+    cy.start()
+    try:
+        for i in range(2):  # a random legal name each time: the manager never waits forever, the bridge goes on
+            (d / "phase_status.txt").write_text("Daytime_Voting")
+            votes = wait_for(lambda: len(lines := (d / "Cy_vote.txt").read_text().splitlines()) == i + 1 and lines)
+            assert votes[-1] in ("Ann", "Bo", "Di")
+            (d / "phase_status.txt").write_text("Daytime")
+            time.sleep(0.5)
+    finally:
+        cy.stop()
 
 
 def test_takeover_spawns_agent(tmp_path):
@@ -122,13 +151,19 @@ def test_takeover_spawns_agent(tmp_path):
 
 # ---- whole games in rooms
 
-def mafia_room(client, game, n, person_role, vote_s):
-    """The admin hosts a room: seat 0 is the admin (a person with a fixed role), the rest mock agents."""
+def mafia_room(client, game, n, person_role, vote_s, guests=()):
+    """The admin hosts a room: seat 0 is the admin (a person with a fixed role), then the guests
+    ((login headers, role): people who join), the rest mock agents."""
     admin = login(client, "admin")
-    rid = api(client, admin, "POST", "/api/rooms", {"game": game}).json()["id"]
-    seats = [{"kind": "person", "role": person_role}] + [{"kind": "agent", "model": "mock"}] * (n - 1)
+    room = api(client, admin, "POST", "/api/rooms", {"game": game}).json()
+    rid = room["id"]
+    seats = [{"kind": "person", "role": role} for role in (person_role, *(r for _, r in guests))]
+    seats += [{"kind": "agent", "model": "mock"}] * (n - len(seats))
     assert api(client, admin, "PUT", f"/api/rooms/{rid}/seats", {"seats": seats}).status_code == 200
-    assert api(client, admin, "POST", f"/api/rooms/{rid}/ready", {"ready": True}).status_code == 200
+    for who, _ in guests:
+        assert api(client, who, "POST", "/api/join", {"invite": room["invite"]}).status_code == 200
+    for who in (admin, *(w for w, _ in guests)):
+        assert api(client, who, "POST", f"/api/rooms/{rid}/ready", {"ready": True}).status_code == 200
     # below the API's ranges, for speed
     client.app.state.rooms.rooms[rid].settings.update(mafia_vote_s=vote_s, day_minutes=0.2, night_minutes=0.1)
     return rid, admin
@@ -145,32 +180,50 @@ def scripted(ws, out):
     out.append(m)
 
 
-def silent(ws, out):
+def silent(ws, out, names):
     while (m := ws.receive_json())["type"] != "over":
         out.append(m)
+        if m["type"] == "start":
+            names["silent"] = m["you"]
+    out.append(m)
+
+
+def sparing(ws, out, names):
+    """Answers at once, never naming the silent person: so they live through the first night (and day)."""
+    while (m := ws.receive_json())["type"] != "over":
+        out.append(m)
+        if m["type"] == "request":
+            options = [name for name in m["payload"]["options"] if name != names.get("silent")]
+            ws.send_json({"type": "answer", "id": m["id"], "answer": options[0]})
     out.append(m)
 
 
 @pytest.fixture(scope="module")
 def two_rooms(tmp_path_factory):
     """A Mafia room with a scripted person (the mafia) and a misinformation room with a silent one
-    (the only villager, so the false detective), played at the same time on one server."""
+    (the only villager, so the false detective), played at the same time on one server. In the
+    second, the mafia is a person too, who never names the silent one: a mock mafia could kill
+    them on the first night, and then there would be nothing to check."""
     tmp = tmp_path_factory.mktemp("mafia_rooms")
     with pytest.MonkeyPatch.context() as mp:
         arena_env(mp, tmp)
+        mp.setattr(mafia_person, "VOTE_DELAY_S", (0, 1))
+        mp.setattr(mafia_person, "TIMEOUT_JITTER_S", 0.5)
         with TestClient(create_app(), base_url=ORIGIN) as client:
             a, admin = mafia_room(client, "mafia", 6, "mafia", 30)
-            b, _ = mafia_room(client, "misinformation", 4, "villager", 1)
-            out = {a: [], b: []}
-            with connect(client, a, admin) as wa, connect(client, b, admin) as wb:
-                threads = [in_thread(scripted, wa, out[a]), in_thread(silent, wb, out[b])]
+            ben = login(client, "ben")
+            b, _ = mafia_room(client, "misinformation", 4, "villager", 3, guests=[(ben, "mafia")])
+            out, names = {a: [], b: [], "ben": []}, {}
+            with connect(client, a, admin) as wa, connect(client, b, admin) as wb, connect(client, b, ben) as wben:
+                threads = [in_thread(scripted, wa, out[a]), in_thread(silent, wb, out[b], names),
+                           in_thread(sparing, wben, out["ben"], names)]
                 for rid in (a, b):
                     assert api(client, admin, "POST", f"/api/rooms/{rid}/start").status_code == 200
                 for t in threads:
                     t.join(300)
                     assert not t.is_alive(), "a game did not end"
             statuses = {rid: api(client, admin, "GET", f"/api/rooms/{rid}").json()["status"] for rid in (a, b)}
-            yield {"mafia": out[a], "misinformation": out[b], "statuses": [statuses[a], statuses[b]], "tmp": tmp}
+            yield {"mafia": out[a], "misinformation": out[b], "ben": out["ben"], "statuses": [statuses[a], statuses[b]], "tmp": tmp}
 
 
 def live(messages):
@@ -189,7 +242,7 @@ def test_mafia_room_with_person_finishes(two_rooms):
     assert {"type": "said", "ok": True} in out
     kills = [m for m in out if m["type"] == "request" and m["payload"]["phase"] == "night"]
     assert kills and all(m["payload"]["role_task"] == "kill" and me not in m["payload"]["options"] for m in kills)
-    for messages in (out, two_rooms["misinformation"]):
+    for messages in (out, two_rooms["misinformation"], two_rooms["ben"]):
         text = json.dumps(live(messages)).lower()
         assert not [word for word in BANNED if word in text]
 
@@ -283,10 +336,19 @@ def gone(pgid):
 def test_shutdown_kills_mafia_launcher(client, tmp_path):
     with TestClient(create_app(), base_url=ORIGIN) as c:  # its own server, shut down below
         rid, admin = mafia_room(c, "mafia", 4, "villager", 30)
-        c.app.state.rooms.rooms[rid].settings.update(day_minutes=5, night_minutes=5)
+        rooms = c.app.state.rooms.rooms
+        room = rooms.pop(rid)  # one id in 64 starts with "-", which the launcher must not take for an option
+        rid = room.id = "-" + rid[1:]
+        rooms[rid] = room
+        room.settings.update(day_minutes=5, night_minutes=5)
         assert api(c, admin, "POST", f"/api/rooms/{rid}/start").status_code == 200
-        pgid = c.app.state.runner.launches[rid].pid
+        runner = c.app.state.runner
+        pgid = runner.launches[rid].pid
         start_time = tmp_path / "mafia_mixed_games" / "0001" / "game_start_time.txt"
         wait_for(lambda: start_time.read_text())  # every seat joined: all processes run
-        assert not gone(pgid)
+        bridge = next(iter(runner.bridges[rid].values()))
+        bridge.spawn_agent(bridge.name)  # as a takeover does
+        agent = runner.agents[rid][0]
+        assert os.getpgid(agent.pid) == pgid and not gone(pgid)
     wait_for(lambda: gone(pgid), timeout=10)
+    assert agent.poll() is not None

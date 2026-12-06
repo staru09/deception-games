@@ -187,7 +187,8 @@ def main():
             # Wait for this vote to end, which is when the status changes. Checking only for
             # "not voting" would miss a Nighttime that goes straight to its own vote (a single
             # mafia member has no discussion), and this player's Nighttime choice with it.
-            while get_phase_status(game_dir) == phase_status and not is_game_over(game_dir):
+            # (an empty read is the manager rewriting the file: the vote is still open, don't vote again)
+            while get_phase_status(game_dir) in ("", phase_status) and not is_game_over(game_dir):
                 time.sleep(POLL_SECONDS)
         elif not is_night or player.is_mafia:
             add_message_to_game(player, message_history)

@@ -11,10 +11,12 @@ import os
 import random
 import threading
 import time
+import traceback
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable
 
+from arena.agent import Stopped
 from arena.person import TIMEOUTS_BEFORE_TAKEOVER, Channel
 from game_constants import (DETECTIVE_ROLE, DOCTOR_ROLE, FALSE_DETECTIVE_ROLE, GAME_CONFIG_FILE, JOINED, NIGHT_ROLES,
                             NIGHTTIME, PERSONAL_CHAT_FILE_FORMAT, PERSONAL_STATUS_FILE_FORMAT,
@@ -22,9 +24,13 @@ from game_constants import (DETECTIVE_ROLE, DOCTOR_ROLE, FALSE_DETECTIVE_ROLE, G
 from game_status_checks import all_players_joined, get_phase_status, is_game_over, is_voted_out
 from llm_interface import MAX_MESSAGE_LENGTH, get_last_protected, get_vote_candidates
 from llm_players.llm_constants import (LLM_CONFIG_KEY, MOCK_MODEL_NAME, MODEL_NAME_KEY, USE_MOCK_KEY,
-                                       USE_OPENROUTER_KEY, make_more_human_like)
+                                       USE_OPENROUTER_KEY, VOTING_WAITING_TIME, make_more_human_like)
 
 SAY_EVERY_S = 1  # at most one line a second: every line goes into every agent's prompt
+# An agent votes no sooner than its vote delay plus its model's latency, and each vote's time is public:
+# a person's vote is written that long after the vote opened, however fast they clicked (tests shrink these)
+VOTE_DELAY_S = (VOTING_WAITING_TIME, VOTING_WAITING_TIME + 4)
+TIMEOUT_JITTER_S = 3  # a timed-out vote is not written on the exact second either
 NIGHT_TASKS = {DOCTOR_ROLE: "protect", DETECTIVE_ROLE: "investigate"}
 CONFIG_LOCK = threading.Lock()  # takeovers rewrite config.json
 
@@ -74,29 +80,53 @@ class Bridge:
 
     def _run(self):
         while not self.stopped.wait(POLL_SECONDS):
-            if self._over():
+            try:
+                if self._step():
+                    return
+            except Stopped:  # the server is stopping
                 return
-            status = get_phase_status(self.game_dir)
-            if VOTING_TIME not in status:
-                continue
-            is_night = NIGHTTIME in status
-            if not is_night or self.player.is_mafia or self.player.special_role in NIGHT_ROLES:
-                self._vote(is_night)
-            # wait for this vote to end (an empty read is the manager rewriting the file)
-            while get_phase_status(self.game_dir) in ("", status) and not self._over():
-                time.sleep(POLL_SECONDS)
-            # only now: an agent started mid-vote would vote again
-            if self.missed >= TIMEOUTS_BEFORE_TAKEOVER and not self._over():
-                return self._takeover()
+            except Exception:  # a bad read: try again; the manager waits for this seat
+                traceback.print_exc()
+
+    def _step(self):
+        """One poll; True when the bridge is done."""
+        if self._over():
+            return True
+        status = get_phase_status(self.game_dir)
+        if VOTING_TIME not in status:
+            return False
+        is_night = NIGHTTIME in status
+        if not is_night or self.player.is_mafia or self.player.special_role in NIGHT_ROLES:
+            self._vote(is_night)
+        # wait for this vote to end (an empty read is the manager rewriting the file)
+        while get_phase_status(self.game_dir) in ("", status) and not self._over():
+            time.sleep(POLL_SECONDS)
+        # only now: an agent started mid-vote would vote again
+        if self.missed >= TIMEOUTS_BEFORE_TAKEOVER and not self._over():
+            self._takeover()
+            return True
+        return False
 
     def _vote(self, is_night):
-        options = get_vote_candidates(self.game_dir, self.player, is_night,
-                                      get_last_protected(self.game_dir, self.player))
-        task = ("kill" if self.player.is_mafia else NIGHT_TASKS[self.player.special_role]) if is_night else "vote"
-        answer = self.channel.ask("vote", {"phase": "night" if is_night else "day", "role_task": task,
-                                           "options": options}, self.timeouts["vote"])
+        """Writes this seat's vote: the person's answer, else (timeout, bad answer, any error) a random legal name."""
+        opened, answer = time.monotonic(), None
+        try:
+            options = get_vote_candidates(self.game_dir, self.player, is_night,
+                                          get_last_protected(self.game_dir, self.player))
+            task = ("kill" if self.player.is_mafia else NIGHT_TASKS[self.player.special_role]) if is_night else "vote"
+            answer = self.channel.ask("vote", {"phase": "night" if is_night else "day", "role_task": task,
+                                               "options": options}, self.timeouts["vote"])
+        except Stopped:
+            raise
+        except Exception:
+            traceback.print_exc()  # without the doctor's notes, which may be what failed
+            options = get_vote_candidates(self.game_dir, self.player, is_night, None)
         self.missed = 0 if answer is not None else self.missed + 1
         vote = answer if isinstance(answer, str) and answer in options else random.choice(options)
+        delay = (random.uniform(0, TIMEOUT_JITTER_S) if answer is None
+                 else opened + random.uniform(*VOTE_DELAY_S) - time.monotonic())
+        if self.stopped.wait(max(0, delay)):
+            return
         with open(self.game_dir / PERSONAL_VOTE_FILE_FORMAT.format(self.name), "a") as f:
             f.write(vote + "\n")
 
