@@ -11,12 +11,10 @@ class FakeWS {
   send(x) { this.sent.push(JSON.parse(x)); }
   close() {}
   msg(m) { this.onmessage({ data: JSON.stringify(m) }); }
-  drop(code = 1006) { this.readyState = 3; this.onclose({ code }); }
+  drop(code = 1006, reason = '') { this.readyState = 3; this.onclose({ code, reason }); }
 }
 const delays = [];
-let roomStatus = 0;   // what GET /api/rooms/{id} answers after a socket that never opened (0: the server is down)
-const opts = { WebSocket: FakeWS, url: 'ws://test/ws/rooms/r1', wait: (s, fn) => { delays.push(s); fn(); }, check: async () => roomStatus };
-const flush = () => new Promise((r) => setImmediate(r));   // a close of a socket that never opened awaits the check
+const opts = { WebSocket: FakeWS, url: 'ws://test/ws/rooms/r1', wait: (s, fn) => { delays.push(s); fn(); } };
 const ev = (n) => ({ type: 'event', event: { type: 'round', n } });
 const you = { name: 'Ana', role: 'loyalist', allies: {} };
 
@@ -79,7 +77,7 @@ assert.deepEqual(requests, ['q1', 'q2', 'q2']);
 delays.length = 0;
 
 // failing reconnects back off 1, 2, 4, 8, 15, 15 s; an open socket resets it
-for (let i = 0; i < 6; i++) { FakeWS.all.at(-1).drop(); await flush(); }
+for (let i = 0; i < 6; i++) FakeWS.all.at(-1).drop();
 assert.deepEqual(delays, [1, 2, 4, 8, 15, 15]);
 ws = FakeWS.all.at(-1);
 ws.onopen?.();
@@ -100,37 +98,27 @@ assert.equal(FakeWS.all.length, sockets);
 
 // 1008 (no session, bad origin, no room) before the start: rejected, never retried
 const refused = connectRoom('nope', opts);
-FakeWS.all.at(-1).drop(1008);
-await assert.rejects(refused);
+FakeWS.all.at(-1).drop(1008, 'room');
+await assert.rejects(refused, /not found/);
 assert.equal(FakeWS.all.length, sockets + 1);
-// a browser sees a refusal as 1006 on a socket that never opened: the room check says 404
-roomStatus = 404;
-const gone = connectRoom('nope', opts);
-FakeWS.all.at(-1).drop(1006);
-await assert.rejects(gone);
-assert.equal(FakeWS.all.length, sockets + 2);
-roomStatus = 0;
 // a 1008 after the start (the session ended): told to onRefused, never retried
 const refusedLive = [];
 const second = connectRoom('r1', opts);
 ws = FakeWS.all.at(-1);
 ws.msg({ type: 'start', config: {}, you: 'Ana' });
-(await second).onRefused((code) => refusedLive.push(code));
+(await second).onRefused((reason) => refusedLive.push(reason));
 const before = FakeWS.all.length;
-ws.drop(1008);
-assert.deepEqual(refusedLive, [1008]);
+ws.drop(1008, 'room');
+assert.deepEqual(refusedLive, ['room']);
 assert.equal(FakeWS.all.length, before);
-// after the start, the session ends: the reconnect never opens, the check says 401
+// after the start, the session ends: the server restarts (retry), then refuses the reconnect
 const third = connectRoom('r1', opts);
 ws = FakeWS.all.at(-1);
 ws.onopen();
 ws.msg({ type: 'start', config: {}, you: 'Ana' });
-(await third).onRefused((code) => refusedLive.push(code));
-ws.drop();                        // the server restarted: retry...
-await flush();
-roomStatus = 401;
-FakeWS.all.at(-1).drop(1006);     // ...refused (a browser's 1006 before opening)
-await flush();
-assert.deepEqual(refusedLive, [1008, 401]);
+(await third).onRefused((reason) => refusedLive.push(reason));
+ws.drop();
+FakeWS.all.at(-1).drop(1008, 'session');
+assert.deepEqual(refusedLive, ['room', 'session']);
 assert.equal(FakeWS.all.length, before + 2);
 console.log('live.check ok');

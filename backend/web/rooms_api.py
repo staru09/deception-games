@@ -122,10 +122,12 @@ async def room_socket(ws: WebSocket, room_id: str):
     state = ws.app.state
     user = read_session(ws.cookies.get(COOKIE), state.settings)
     room = state.rooms.rooms.get(room_id)
-    if not (user and room and _host_ok(ws) and ws.headers.get("origin") == own_origin(ws)):
-        await ws.close(code=1008)
-        return
+    reason = ("session" if not user else "origin" if not (_host_ok(ws) and ws.headers.get("origin") == own_origin(ws))
+              else "room" if not room else None)
     await ws.accept()
+    if reason:  # accepted first, so a browser sees 1008 and the reason (a refused handshake reads as 1006); nothing is sent
+        await ws.close(code=1008, reason=reason)
+        return
     tasks = [asyncio.create_task(_listen(ws, state.runner, room_id, user)),
              asyncio.create_task(_stream(ws, state, room, user))]
     for task in tasks:

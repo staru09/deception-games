@@ -313,9 +313,10 @@ index entry. Supabase gets the `games` row (`kind: "mixed"`, `room_id`), the `ro
 `taken_over: true`. On server start, every mixed index entry with `winner: null` becomes
 `"aborted"`, and its `games` row (winner `aborted`) and `rooms` row (`cancelled`) are updated.
 
-**The socket** `/ws/rooms/{id}`: refused (closed with 1008 before accepting) without a valid
-session cookie, with a `Host` outside the allowed names, with an `Origin` other than the server's
-own, or for an unknown room. A seated player's viewer is their in-game name; anyone else signed in
+**The socket** `/ws/rooms/{id}`: refused without a valid session cookie (reason `"session"`),
+with a `Host` outside the allowed names or an `Origin` other than the server's own (`"origin"`), or
+for an unknown room (`"room"`): accepted, then closed at once with code 1008 and that reason, nothing
+sent (a handshake refused before accepting reaches a browser as a bare 1006). A seated player's viewer is their in-game name; anyone else signed in
 is a spectator. Server messages:
 
 - `{"type": "room", "room": view}`: on connecting and on every lobby change (polled, ≤ 0.5 s late).

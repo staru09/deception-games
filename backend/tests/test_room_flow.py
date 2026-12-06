@@ -234,14 +234,17 @@ def test_startup_marks_unfinished_mixed_games_aborted(client, tmp_path, monkeypa
 def test_ws_requires_session_and_origin(client):
     ana = login(client, "ana")
     rid = api(client, ana, "POST", "/api/rooms", {"game": "senate"}).json()["id"]
-    for who, origin, host, room in [({}, ORIGIN, "127.0.0.1", rid),
-                                    ({"Cookie": "arena_session=forged"}, ORIGIN, "127.0.0.1", rid),
-                                    (ana, "http://evil.example", "127.0.0.1", rid),
-                                    (ana, "http://evil.example", "evil.example", rid),
-                                    (ana, ORIGIN, "127.0.0.1", "nope")]:
-        with pytest.raises(WebSocketDisconnect):
-            with connect(client, room, who, origin, host) as ws:
+    for who, origin, host, room, reason in [({}, ORIGIN, "127.0.0.1", rid, "session"),
+                                            ({"Cookie": "arena_session=forged"}, ORIGIN, "127.0.0.1", rid, "session"),
+                                            (ana, "http://evil.example", "127.0.0.1", rid, "origin"),
+                                            (ana, "http://evil.example", "evil.example", rid, "origin"),
+                                            (ana, ORIGIN, "evil.example", rid, "origin"),
+                                            (ana, ORIGIN, "127.0.0.1", "nope", "room")]:
+        # accepted, then closed with 1008 and the reason before anything is sent
+        with connect(client, room, who, origin, host) as ws:
+            with pytest.raises(WebSocketDisconnect) as closed:
                 ws.receive_json()
+        assert (closed.value.code, closed.value.reason) == (1008, reason)
     with connect(client, rid, ana) as ws:
         m = ws.receive_json()
         assert m["type"] == "room" and m["room"]["id"] == rid

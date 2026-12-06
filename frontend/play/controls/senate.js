@@ -27,8 +27,8 @@ export function mountControls(el, game) {
   const me = game.config.you;
   el.classList.add('play');
   el.hidden = false;
-  feed.onRefused((status) => {   // after the start: the socket gives up
-    const session = status === 401;
+  feed.onRefused((reason) => {   // after the start: the socket gives up
+    const session = reason === 'session';
     const link = h('a', null, session ? 'Sign in again' : 'Back to your tables');
     link.href = session ? '/auth/signin.html?next=' + encodeURIComponent(location.pathname + location.search) : '/play/';
     const box = h('div', 'ask on', h('p', 'question', session ? 'Your session ended.' : 'This table is gone: the server may have restarted.'),

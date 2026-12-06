@@ -3,14 +3,13 @@
 //   const live = await connectRoom(roomId);   // resolves on the first "start"
 //   live.config, live.you                      // player_config, your in-game name (null: watching)
 //   live.onEvent(cb) onRequest(cb) onRequestDone(cb) onOver(cb)   // what came before is handed over too
-//   live.onRefused(cb)                         // after the start: refused (cb(status)); no more retries
+//   live.onRefused(cb)                         // after the start: refused, cb(reason); no more retries
 //   live.answer(id, value) -> false when offline
 //
 // It reconnects after 1, 2, 4 … 15 s. Every connection replays the stream from the start, so events
 // are told apart by their position in it and each reaches onEvent once. A refusal ends it: the server
-// closes with 1008 before accepting, which a browser only sees as 1006 on a socket that never opened, so
-// such a close asks GET /api/rooms/{id}: 401 (no session), 403 or 404 (no such room) mean refused, and
-// anything else (the server is down) means try again. A cancelled room or the end of the game ends it too.
+// accepts, then closes with 1008 and the reason "session", "origin" or "room". A cancelled room or the
+// end of the game ends it too.
 // A reconnect's "start" closes the open request (request_done): one that closed while we were offline
 // never gets its own, and one still open is sent again after the catch-up, so it reaches onRequest anew.
 
@@ -20,7 +19,6 @@ export function connectRoom(roomId, {
   WebSocket: WS = globalThis.WebSocket,
   url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/rooms/${encodeURIComponent(roomId)}`,
   wait = (s, fn) => setTimeout(fn, s * 1000),
-  check = () => fetch(`/api/rooms/${encodeURIComponent(roomId)}`, { cache: 'no-store' }).then((r) => r.status),
 } = {}) {
   const events = [];
   let open = null, over = null, ws = null, tries = 0, ended = false, live = null;
@@ -30,8 +28,8 @@ export function connectRoom(roomId, {
   return new Promise((resolve, reject) => {
     const connect = () => {
       const sock = ws = new WS(url);
-      let pos = 0, opened = false;   // events of this connection's stream so far
-      sock.onopen = () => { tries = 0; opened = true; };
+      let pos = 0;   // events of this connection's stream so far
+      sock.onopen = () => { tries = 0; };
       sock.onmessage = (e) => {
         let m;
         try { m = JSON.parse(e.data); } catch { return; }
@@ -52,13 +50,12 @@ export function connectRoom(roomId, {
           if (!live) reject(new Error('This room was cancelled.'));
         }
       };
-      sock.onclose = async (e) => {
+      sock.onclose = (e) => {
         if (sock !== ws || ended) return;
-        const status = e.code === 1008 ? 1008 : opened ? 0 : await Promise.resolve().then(check).catch(() => 0);
-        if (ended) return;
-        if ([1008, 401, 403, 404].includes(status)) {
+        if (e.code === 1008) {
           ended = true;
-          if (live) emit('refused', status); else reject(new Error(status === 401 ? 'Sign in to see this table.' : 'This table was not found.'));
+          if (live) emit('refused', e.reason);
+          else reject(new Error(e.reason === 'session' ? 'Sign in to see this table.' : e.reason === 'room' ? 'This table was not found.' : 'This table refused the connection.'));
           return;
         }
         wait(BACKOFF[Math.min(tries++, BACKOFF.length - 1)], connect);
