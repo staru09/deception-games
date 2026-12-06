@@ -178,7 +178,11 @@ def message_text(answer):
     """What a player says: the <say> content without tags, capped; None when there is no <say>.
     Never the rest of the answer: a model that forgets the tag would publish its private reasoning."""
     said = tag(answer, "say")
-    return None if said is None else " ".join(re.sub(r"<[^>]*>", "", said).split())[:MESSAGE_CHARS]
+    return None if said is None else clean_message(said)
+
+
+def clean_message(text):
+    return " ".join(re.sub(r"<[^>]*>", "", text).split())[:MESSAGE_CHARS]
 
 
 class Senate:
@@ -389,16 +393,17 @@ class Senate:
         if len(options) == 1:  # nothing to decide: no call
             return options[0]
         seat = self.agents[name]
-        if not getattr(seat, "is_person", False):  # an Agent, or a seat an agent took over
-            return choose(seat, self.system[name], self.prompt(name, question), options, kind)[0]
-        answer = seat.request("choice", {"kind": kind, "question": question, "options": options})
-        if answer in options:
-            seat.logger.log_call(kind, answer, f"[person] chose {answer!r}")
-            return answer
-        picked = random.choice(options)
-        if answer is not None:
-            seat.logger.log_call(f"invalid:{kind}", picked, f"no legal option in: {answer!r}")
-        return picked
+        if getattr(seat, "is_person", False):
+            answer = seat.request("choice", {"kind": kind, "question": question, "options": options})
+            if seat.is_person:  # else this request handed the seat to an agent: it decides this turn
+                if answer in options:
+                    seat.logger.log_call(kind, answer, f"[person] chose {answer!r}")
+                    return answer
+                picked = random.choice(options)
+                if answer is not None:
+                    seat.logger.log_call(f"invalid:{kind}", picked, f"no legal option in: {answer!r}")
+                return picked
+        return choose(seat, self.system[name], self.prompt(name, question), options, kind)[0]
 
     def discuss(self, stage, order, situation):
         for name in order:
@@ -407,9 +412,9 @@ class Senate:
             agent, prompt = self.agents[name], self.prompt(name, situation + SAY)
             if getattr(agent, "is_person", False):
                 said = agent.request("say", {"stage": stage, "situation": situation})
-                if agent.is_person or isinstance(said, str):  # else an agent just took the seat: ask it
-                    text = said and " ".join(re.sub(r"<[^>]*>", "", said).split())[:MESSAGE_CHARS]
-                    if isinstance(said, str):
+                if agent.is_person:  # else this request handed the seat to an agent: it speaks this turn
+                    text = clean_message(said) if isinstance(said, str) else None  # junk is silence
+                    if text is not None:
                         agent.logger.log_call(stage, text, "[person] spoke")
                     if text:
                         self.emit("message", f"{name}: {text}", name=name, text=text, stage=stage)

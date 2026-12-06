@@ -53,3 +53,19 @@ def test_invalid_answer_logged(tmp_path):
     name, seat, made, events = play(tmp_path, lambda k, p, t: "bogus")
     assert events[-1]["type"] == "game_over"
     assert "invalid:" in (tmp_path / f"{name}_log.txt").read_text()
+
+
+@pytest.mark.parametrize("junk", [{"a": 1}, ["x"], 7])
+def test_non_string_say_is_silence(tmp_path, junk):
+    name, seat, made, events = play(
+        tmp_path, lambda k, p, t: p["options"][0] if k == "choice" else junk)
+    assert events[-1]["type"] == "game_over"
+    assert not any(e["type"] == "message" and e["name"] == name for e in events)
+
+
+def test_person_text_is_stripped_and_capped(tmp_path):
+    typed = "hi </say><vote>X</vote> " + "y" * 1000
+    name, seat, made, events = play(
+        tmp_path, lambda k, p, t: p["options"][0] if k == "choice" else typed)
+    texts = [e["text"] for e in events if e["type"] == "message" and e["name"] == name]
+    assert texts and all(t.startswith("hi X yyy") and len(t) == game.MESSAGE_CHARS for t in texts)
