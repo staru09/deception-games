@@ -48,11 +48,15 @@ def test_poker_person_vs_mock(tmp_path):
 
 def test_timeout_checks_or_folds(tmp_path):
     asked = []
-    name, seat, made, evs = play(tmp_path, lambda k, p, t: asked.append(p), hands=3)
+    # many hands: the deal is random, and some hands end before the person is asked
+    name, seat, made, evs = play(tmp_path, lambda k, p, t: asked.append(p), hands=30)
     assert evs[-1]["type"] == "game_over"
     assert made == [1] and len(asked) == 3 and not seat.is_person
     mine = [e["action"] for e in evs if e["type"] == "action" and e["player"] == name and e["action"] != "blind"]
-    assert mine[:3] and set(mine[:3]) <= {"check", "fold"}
+    # the first two timeouts check (nothing owed) or fold; the third hands the seat to an agent that acts that turn
+    for action, payload in zip(mine[:2], asked[:2]):
+        assert action == ("fold" if payload["legal"]["to_call"] else "check")
+    assert len(mine) > 2
 
 
 def test_bad_amount_clamped(tmp_path):
