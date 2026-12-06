@@ -133,8 +133,9 @@ def make_configs(table, n):
     return configs
 
 
-def play(config, game_dir, log):
-    game = Senate(config, game_dir, log)
+def play(config, game_dir, log, seats=None):
+    """seats: {name: a ready-made seat (a PersonSeat) that stands in for that name's Agent}."""
+    game = Senate(config, game_dir, log, seats)
     try:
         game.run()
     except GameOver as over:
@@ -182,13 +183,16 @@ def message_text(answer):
 
 class Senate:
 
-    def __init__(self, config, game_dir, log):
+    def __init__(self, config, game_dir, log, seats=None):
         self.log = log
         self.rng = random.Random(config["seed"])  # deck and speaking order; mocks use the global random
         players = config["players"]
         self.seats = [player["name"] for player in players]
         self.roles = {player["name"]: player["role"] for player in players}
-        self.agents = {p["name"]: Agent(p["name"], p["llm_config"], game_dir) for p in players}
+        seats = seats or {}
+        self.agents = {p["name"]: seats.get(p["name"]) or
+                       Agent(p["name"], p["llm_config"], game_dir, pace=config.get("pace", False))
+                       for p in players}
         self.discussion_rounds = config["discussion_rounds"]
         self.system = {name: system_prompt(name, self.roles, self.seats, self.discussion_rounds)
                        for name in self.seats}
@@ -384,13 +388,32 @@ class Senate:
     def decide(self, name, question, options, kind):
         if len(options) == 1:  # nothing to decide: no call
             return options[0]
-        return choose(self.agents[name], self.system[name], self.prompt(name, question), options, kind)[0]
+        seat = self.agents[name]
+        if not getattr(seat, "is_person", False):  # an Agent, or a seat an agent took over
+            return choose(seat, self.system[name], self.prompt(name, question), options, kind)[0]
+        answer = seat.request("choice", {"kind": kind, "question": question, "options": options})
+        if answer in options:
+            seat.logger.log_call(kind, answer, f"[person] chose {answer!r}")
+            return answer
+        picked = random.choice(options)
+        if answer is not None:
+            seat.logger.log_call(f"invalid:{kind}", picked, f"no legal option in: {answer!r}")
+        return picked
 
     def discuss(self, stage, order, situation):
         for name in order:
             if name not in self.alive:  # an executed Prefect skips the report
                 continue
             agent, prompt = self.agents[name], self.prompt(name, situation + SAY)
+            if getattr(agent, "is_person", False):
+                said = agent.request("say", {"stage": stage, "situation": situation})
+                if agent.is_person or isinstance(said, str):  # else an agent just took the seat: ask it
+                    text = said and " ".join(re.sub(r"<[^>]*>", "", said).split())[:MESSAGE_CHARS]
+                    if isinstance(said, str):
+                        agent.logger.log_call(stage, text, "[person] spoke")
+                    if text:
+                        self.emit("message", f"{name}: {text}", name=name, text=text, stage=stage)
+                    continue
             others = [p for p in self.alive if p != name]
             mock = lambda: f"<say>{random.choice(MOCK_LINES).format(name=random.choice(others))}</say>"
             answer = agent.ask(self.system[name], prompt, stage, mock)
