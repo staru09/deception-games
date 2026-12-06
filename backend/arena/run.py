@@ -28,7 +28,7 @@ from pathlib import Path
 from arena.agent import STOP
 from arena.events import EventLog
 from llm_players.llm_constants import MOCK_MODEL_NAME, OPENROUTER_API_KEY_KEYWORD
-from records.games import end_game, event_sink, start_game
+from records.games import end_game, event_sink, new_record_id, start_game
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 GAMES = {"senate": "senate.game", "poker": "poker.game", "mock": "arena.mockgame"}
@@ -75,19 +75,31 @@ def new_game_id(root):
                 continue
 
 
-def run_one(game, module, root, config, table_path, start_delay):
-    if STOP.wait(start_delay):
-        return ABORTED  # stopped before this game began
+def create_game(game, root, config, table_path, extra_index=None):
+    """A new numbered game dir with its config.json and its index entry (winner null till it ends).
+    extra_index (e.g. record_id, room) goes into both."""
     with LOCK:
         game_id = new_game_id(root)
         game_dir = root / game_id
-        full_config = {"game": game, **config, "table_config_path": str(table_path)}
-        record_id = start_game(game, "ai", game_dir, full_config)
-        full_config["record_id"] = record_id
+        full_config = {"game": game, **config, **({"table_config_path": str(table_path)} if table_path else {}),
+                       **(extra_index or {})}
         (game_dir / "config.json").write_text(json.dumps(full_config, indent=1))
         seats = {player["name"]: player["model"] for player in config["players"]}
         update_index(root, game_id, started=time.time(), models=sorted(set(seats.values())),
-                     seats=seats, winner=None, record_id=record_id)
+                     seats=seats, winner=None, **(extra_index or {}))
+    return game_id, game_dir
+
+
+def finish_game(root, game_id, winner):
+    update_index(root, game_id, winner=winner)
+
+
+def run_one(game, module, root, config, table_path, start_delay):
+    if STOP.wait(start_delay):
+        return ABORTED  # stopped before this game began
+    record_id = new_record_id()
+    game_id, game_dir = create_game(game, root, config, table_path, {"record_id": record_id})
+    start_game(game, "ai", game_dir, {"game": game, **config, "table_config_path": str(table_path)}, record_id=record_id)
     print(f"{game} {game_id}: started", flush=True)
     winner = ABORTED
     try:
@@ -96,7 +108,7 @@ def run_one(game, module, root, config, table_path, start_delay):
         with open(game_dir / "console.txt", "a") as f:
             f.write(traceback.format_exc())
     finally:  # also when the launcher is stopped mid-game
-        update_index(root, game_id, winner=winner)
+        finish_game(root, game_id, winner)
         end_game(record_id, winner, None, game_dir)
         print(f"{game} {game_id}: " + (f"winner {winner}" if winner != ABORTED else
                                        f"ABORTED, see {game_dir / 'console.txt'}"), flush=True)

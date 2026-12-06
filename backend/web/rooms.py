@@ -289,10 +289,10 @@ class Rooms:
 
 
 def view(room: Room, user: User | None) -> dict:
-    """What the API shows. Only the host and admins see seat kinds, models, names and ids."""
+    """What the API shows. Only admins, and the host until the start, see seat kinds, models, names and ids."""
     mine = next((s for s in room.seats if user and s.user_id == user.id), None)
     you = {"seat_no": mine.seat_no, "ready": mine.ready} if mine else None
-    if user and (user.id == room.host_id or user.is_admin):
+    if user and (user.is_admin or (user.id == room.host_id and room.status == "lobby")):
         seats = [{k: v for k, v in asdict(s).items() if k != "role" or user.is_admin} for s in room.seats]
         return {"id": room.id, "game": room.game, "status": room.status, "invite": room.invite, "seats": seats,
                 "settings": room.settings, "created_at": room.created_at, "you": you,

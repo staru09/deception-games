@@ -80,12 +80,16 @@ def require_admin(user: User = Depends(current_user)) -> User:
     return user
 
 
+def own_origin(conn) -> str:
+    """The Origin our own pages send (conn: a Request or a WebSocket)."""
+    return (conn.app.state.settings.public_origin or "http://" + conn.headers.get("host", "")).rstrip("/")
+
+
 def post_guard(request: Request) -> None:
     """The guard for every state-changing route: JSON, X-Arena: 1, and our own Origin."""
-    own = _settings(request).public_origin or "http://" + request.headers.get("host", "")
     if (request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json"
             or request.headers.get("x-arena") != "1"
-            or request.headers.get("origin") != own.rstrip("/")):
+            or request.headers.get("origin") != own_origin(request)):
         raise HTTPException(403, "refused")
 
 

@@ -1,5 +1,7 @@
-"""The arena's web app: today the static site (the dashboard and the viewers' pages)."""
+"""The arena's web app: the static site, sign-in, the admin API, and rooms with their live games."""
+import asyncio
 import mimetypes
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -9,10 +11,14 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from .admin_api import router as admin_router
 from .auth import router as auth_router
+from .rooms import RoomError, Rooms
+from .rooms_api import router as rooms_router
+from .runner import Runner
 from .settings import Settings
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 LOOPBACK_NAMES = {"127.0.0.1", "localhost", "::1"}
+EXPIRE_EVERY_S = 60
 MISINFORMATION_PAGES = ("/misinformation/", "/misinformation/index.html")  # the Mafia page
 
 for suffix, kind in {".jsonl": "application/x-ndjson", ".glb": "model/gltf-binary",
@@ -22,8 +28,25 @@ for suffix, kind in {".jsonl": "application/x-ndjson", ".glb": "model/gltf-binar
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.runner = Runner(app.state.rooms, settings, asyncio.get_running_loop())
+        app.state.runner.on_startup()
+
+        async def expire():
+            while True:
+                await asyncio.sleep(EXPIRE_EVERY_S)
+                app.state.rooms.expire()
+        task = asyncio.create_task(expire())
+        yield
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings
+    app.state.rooms = Rooms()
     allowed_hosts = set(LOOPBACK_NAMES)
     if settings.public_origin:
         try:
@@ -32,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             public_host = None
         if public_host:
             allowed_hosts.add(public_host)
+    app.state.allowed_hosts = allowed_hosts
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -56,8 +80,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def errors(request: Request, e: HTTPException):  # the dashboard reads {"error": ...}
         return JSONResponse({"error": e.detail}, status_code=e.status_code)
 
+    @app.exception_handler(RoomError)
+    async def room_errors(request: Request, e: RoomError):
+        return JSONResponse({"error": e.message}, status_code=e.status)
+
     app.include_router(auth_router)
     app.include_router(admin_router)
+    app.include_router(rooms_router)
 
     @app.get("/{path:path}")
     async def site(path: str, request: Request):

@@ -1,0 +1,170 @@
+"""Rooms over HTTP, and the room socket (docs/ARENA_CONTRACT.md §8). The rules are in rooms.py."""
+import asyncio
+import json
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
+from starlette.websockets import WebSocketDisconnect
+
+from .auth import COOKIE, User, current_user, own_origin, post_guard, read_session
+from .rooms import RoomError, view
+from .runner import PLAYABLE
+
+LOBBY_POLL_S = 0.5  # ponytail: sockets poll the room in the lobby; push on change if many lobbies wait
+router = APIRouter()
+guard = [Depends(post_guard)]
+
+
+async def _body(request: Request) -> dict:
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise HTTPException(400, "the body must be a JSON object")
+    return body
+
+
+def _view(request, room, user):
+    with request.app.state.rooms.lock:
+        return view(room, user)
+
+
+@router.get("/api/rooms")
+async def list_rooms(request: Request, user: User = Depends(current_user)):
+    rooms = request.app.state.rooms
+    with rooms.lock:
+        return [view(r, user) for r in rooms.for_user(user)]
+
+
+@router.post("/api/rooms", dependencies=guard)
+async def create(request: Request, user: User = Depends(current_user)):
+    room = request.app.state.rooms.create((await _body(request)).get("game"), user)
+    return _view(request, room, user)
+
+
+@router.get("/api/rooms/{room_id}")
+async def get(room_id: str, request: Request, user: User = Depends(current_user)):
+    return _view(request, request.app.state.rooms.get(room_id), user)
+
+
+@router.put("/api/rooms/{room_id}/seats", dependencies=guard)
+async def seats(room_id: str, request: Request, user: User = Depends(current_user)):
+    room = request.app.state.rooms.set_seats(room_id, user, (await _body(request)).get("seats"))
+    return _view(request, room, user)
+
+
+@router.put("/api/rooms/{room_id}/settings", dependencies=guard)
+async def settings(room_id: str, request: Request, user: User = Depends(current_user)):
+    room = request.app.state.rooms.set_settings(room_id, user, await _body(request))
+    return _view(request, room, user)
+
+
+@router.post("/api/join", dependencies=guard)
+async def join(request: Request, user: User = Depends(current_user)):
+    return {"room": request.app.state.rooms.join((await _body(request)).get("invite"), user).id}
+
+
+@router.post("/api/rooms/{room_id}/ready", dependencies=guard)
+async def ready(room_id: str, request: Request, user: User = Depends(current_user)):
+    room = request.app.state.rooms.set_ready(room_id, user, bool((await _body(request)).get("ready")))
+    return _view(request, room, user)
+
+
+@router.post("/api/rooms/{room_id}/leave", dependencies=guard)
+async def leave(room_id: str, request: Request, user: User = Depends(current_user)):
+    return _view(request, request.app.state.rooms.leave(room_id, user), user)
+
+
+@router.post("/api/rooms/{room_id}/kick", dependencies=guard)
+async def kick(room_id: str, request: Request, user: User = Depends(current_user)):
+    room = request.app.state.rooms.kick(room_id, user, (await _body(request)).get("seat_no"))
+    return _view(request, room, user)
+
+
+@router.post("/api/rooms/{room_id}/start", dependencies=guard)
+async def start(room_id: str, request: Request, user: User = Depends(current_user)):
+    rooms, runner = request.app.state.rooms, request.app.state.runner
+    if rooms.get(room_id).game not in PLAYABLE:
+        raise RoomError(409, "this game can't be played with people yet")
+    room = rooms.start(room_id, user)
+    try:  # synchronous on the loop: no socket sees the room running before its hub exists
+        runner.start(room)
+    except Exception:
+        rooms.finish(room.id, "cancelled")
+        raise
+    return _view(request, room, user)
+
+
+@router.post("/api/rooms/{room_id}/cancel", dependencies=guard)
+async def cancel(room_id: str, request: Request, user: User = Depends(current_user)):
+    rooms = request.app.state.rooms
+    if rooms.get(room_id).status == "running":  # needs a per-game stop (task 16); the global STOP ends every game
+        raise RoomError(409, "a running game can't be stopped yet")
+    return _view(request, rooms.cancel(room_id, user), user)
+
+
+# ---- the room socket
+
+def _host_ok(ws: WebSocket) -> bool:
+    try:
+        host = urlsplit("http://" + ws.headers.get("host", "")).hostname
+    except ValueError:
+        return False
+    return host in ws.app.state.allowed_hosts  # the http middleware's Host rule; it never sees sockets
+
+
+@router.websocket("/ws/rooms/{room_id}")
+async def room_socket(ws: WebSocket, room_id: str):
+    state = ws.app.state
+    user = read_session(ws.cookies.get(COOKIE), state.settings)
+    room = state.rooms.rooms.get(room_id)
+    if not (user and room and _host_ok(ws) and ws.headers.get("origin") == own_origin(ws)):
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    tasks = [asyncio.create_task(_listen(ws, state.runner, room_id, user)),
+             asyncio.create_task(_stream(ws, state, room, user))]
+    try:
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for task in tasks:
+            task.cancel()
+
+
+async def _listen(ws, runner, room_id, user):
+    """Answers go to the sender's own seat only; anything else is ignored."""
+    while True:
+        message = await ws.receive()
+        if message["type"] == "websocket.disconnect":
+            return
+        try:
+            data = json.loads(message.get("text") or "")
+        except ValueError:
+            continue
+        hub, viewer = runner.hub(room_id), runner.viewer(room_id, user)
+        if isinstance(data, dict) and data.get("type") == "answer" and hub and viewer:
+            hub.channel(viewer).answer(data.get("id"), data.get("answer"))
+
+
+async def _stream(ws, state, room, user):
+    """The lobby view on every change, then the game's stream for this viewer."""
+    try:
+        last = None
+        while (hub := state.runner.hub(room.id)) is None:
+            with state.rooms.lock:
+                now, status = view(room, user), room.status
+            if now != last:
+                await ws.send_json({"type": "room", "room": now})
+                last = now
+            if status == "cancelled":
+                return
+            await asyncio.sleep(LOBBY_POLL_S)
+        queue = hub.subscribe(state.runner.viewer(room.id, user))
+        try:
+            while True:
+                await ws.send_json(await queue.get())
+        finally:
+            hub.unsubscribe(queue)
+    except WebSocketDisconnect:
+        return

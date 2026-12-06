@@ -19,6 +19,7 @@ backend/
   autonomous_games/ Mafia + Misinformation Mafia data ($LLMAFIA_GAMES_DIR)
   senate_games/     Senate data   ($SENATE_GAMES_DIR)
   poker_games/      Poker data    ($POKER_GAMES_DIR)
+  <game>_mixed_games/  games of rooms with people (§8): senate, poker, mafia ($<GAME>_MIXED_GAMES_DIR)
   launches/         the dashboard's launch records and launcher logs ($ARENA_LAUNCHES_DIR)
   server.py         viewer pages, game data, the API
 frontend/
@@ -43,7 +44,9 @@ def play(config: dict, game_dir: Path, log: EventLog) -> str   # plays one game,
 
 `python -m arena.run <senate|poker|mock> <table.json> [--games N] [--parallel P] [--check]`
 validates, refuses real models without `OPENROUTER_API_KEY`, allocates ids, writes `config.json`
-as `{"game": <game>, **config, "table_config_path": ...}`, calls `play`, and keeps `index.json`.
+as `{"game": <game>, **config, "table_config_path": ..., "record_id": ...}`, calls `play`, and keeps
+`index.json` (`create_game(game, root, config, table_path, extra_index)` and `finish_game(root,
+game_id, winner)`, shared with the room runner, §8).
 An exception in `play` aborts that game (traceback in `<id>/console.txt`). SIGTERM stops the
 launcher: `arena.agent.STOP` is set and every game raises `Stopped` at its next model call.
 
@@ -269,3 +272,66 @@ Every request: the `Host` must be 127.0.0.1, localhost, ::1 or the `--host` name
 rebinding). POST safety (`post_guard`): only `Content-Type: application/json`, header `X-Arena: 1`, and an
 `Origin` equal to `http://` + the request's `Host` (or `ARENA_PUBLIC_ORIGIN`); no CORS headers, ever. The key comes only from the server's
 environment and never reaches a page.
+
+## 8. Rooms and the room socket (`web/rooms.py`, `web/rooms_api.py`, `web/runner.py`, `web/hub.py`)
+
+Rooms are mixed human/AI games. They live in the server's memory (a restart loses lobbies); their
+games run in daemon threads of the server process. Every route needs a session (401 otherwise);
+POST and PUT also need `post_guard`. Errors are `{"error": ...}` with the rule's status (400 bad
+input, 403 not allowed, 404 no such room or invite, 409 wrong state, 429 too many rooms).
+
+| route | body | returns |
+|---|---|---|
+| `GET /api/rooms` | | `[view]`: rooms you host or sit in (admins: all) |
+| `POST /api/rooms` | `{"game"}` | `view` of the new room (you host it, in seat 0) |
+| `GET /api/rooms/{id}` | | `view` |
+| `PUT /api/rooms/{id}/seats` | `{"seats": [{"kind": "person"\|"agent", "model"?, "role"? (admin)}]}` | `view` (host, lobby) |
+| `PUT /api/rooms/{id}/settings` | `{<setting>: <value>, ...}` | `view` (host, lobby) |
+| `POST /api/join` | `{"invite"}` | `{"room": <id>}` |
+| `POST /api/rooms/{id}/ready` | `{"ready": bool}` | `view` |
+| `POST /api/rooms/{id}/leave` | | `view` (the host leaving cancels the room) |
+| `POST /api/rooms/{id}/kick` | `{"seat_no"}` | `view` (host; that user can't rejoin) |
+| `POST /api/rooms/{id}/start` | | `view` (host; everyone seated ready; 409 for games not yet playable with people: Poker, Mafia) |
+| `POST /api/rooms/{id}/cancel` | | `view` (host or admin; 409 while the game runs) |
+
+`view`: admins, and the host while the room is in the lobby, get `{id, game, status, invite, seats:
+[{seat_no, kind, model, user_id, user_name, ready, role (admins only)}], settings, created_at, you:
+{seat_no, ready} | null, seats_total}`. Everyone else gets `{id, game, status, seats_total, you:
+{ready} | null, settings (no default_model)}`: nothing about who or what fills the seats. `status`:
+`lobby`, `running`, `finished` or `cancelled` (also a lobby left 30 minutes, or a game that
+aborted). A background task expires lobbies every 60 s.
+
+**Starting.** The table is the room's seats in order (`"model": "person"` for people, the dealt
+`role`), `shuffle_roles: false`, `discussion_rounds`; Poker adds `hands`, `"duplicate": false`,
+`"table_talk": true`. `make_configs(table, 1)[0]` names and shuffles the seats; then
+`config["pace"] = ARENA_AGENT_PACE != "0"`. People take the config's `"person"` seats with their
+role. The game is written to the mixed data dir: `senate_mixed_games/`, `poker_mixed_games/`,
+`mafia_mixed_games/` under `backend/` (`$SENATE_MIXED_GAMES_DIR`, `$POKER_MIXED_GAMES_DIR`,
+`$MAFIA_MIXED_GAMES_DIR`), as in §3 with `"room"` and `"record_id"` added to `config.json` and the
+index entry. Supabase gets the `games` row (`kind: "mixed"`, `room_id`), the `rooms` row and one
+`seats` row per seat (with its in-game `name`); a seat an agent took over after 3 timeouts gets
+`taken_over: true`. On server start, every mixed index entry with `winner: null` becomes
+`"aborted"`, and its `games` row (winner `aborted`) and `rooms` row (`cancelled`) are updated.
+
+**The socket** `/ws/rooms/{id}`: refused (closed with 1008 before accepting) without a valid
+session cookie, with a `Host` outside the allowed names, with an `Origin` other than the server's
+own, or for an unknown room. A seated player's viewer is their in-game name; anyone else signed in
+is a spectator. Server messages:
+
+- `{"type": "room", "room": view}`: on connecting and on every lobby change (polled, ≤ 0.5 s late).
+  The socket closes when the lobby is cancelled.
+- Once the game runs: `{"type": "start", "config": player_config(game, config, viewer), "you":
+  <name> | null}`; then every event so far, then each new one, as `{"type": "event", "event":
+  redact(game, event, viewer, config)}` (events the viewer may not see are left out; a stream is
+  the same on every connection, so clients drop duplicates by position).
+- `{"type": "request", "id", "kind", "payload", "deadline"}` when the viewer's seat is asked
+  (again on reconnecting while it is open; `deadline` is server unix seconds), and `{"type":
+  "request_done", "id"}` when it closes (answered or timed out). Senate kinds: `choice` with
+  payload `{"kind", "question", "options"}`, answered by one of the options; `say` with payload
+  `{"stage", "situation"}`, answered by text (empty or not text: silence).
+- `{"type": "over", "winner", "events": [every event, unredacted], "config": {...config, "players":
+  [{"name", "role"}]}}` (no models, no seat kinds, no pacing).
+
+Client messages: `{"type": "answer", "id", "answer"}`, applied only to the sender's own seat's open
+request with that id, before its deadline, once. Anything else is ignored. No message on the
+socket names a seat's kind, model, account or email, nor a timeout or a takeover.

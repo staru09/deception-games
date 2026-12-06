@@ -13,8 +13,13 @@ def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def start_game(game, kind, local_dir, config, room_id=None):
-    record_id = str(uuid.uuid4())
+def new_record_id():
+    return str(uuid.uuid4())
+
+
+def start_game(game, kind, local_dir, config, room_id=None, record_id=None):
+    """The game's row; record_id may be made beforehand (new_record_id) so the files can name it."""
+    record_id = record_id or new_record_id()
     records().upsert("games", {"id": record_id, "room_id": room_id, "game": game, "kind": kind,
                                "local_dir": str(local_dir), "config": json.loads(json.dumps(config, default=str)),
                                "started_at": _now()}, "id")

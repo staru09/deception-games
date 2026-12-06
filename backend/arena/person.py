@@ -12,10 +12,11 @@ class Channel:
     """The in-process side of `ask_person`: the game thread blocks in ask(), the hub reads open()
     and calls answer()."""
 
-    def __init__(self):
+    def __init__(self, on_change=None):
         self._cond = threading.Condition()
         self._open = None  # {"id", "kind", "payload", "deadline"} while a request waits
         self._answer = None
+        self._on_change = on_change or (lambda: None)  # called (lock held, must not block) when a request opens or closes
 
     def ask(self, kind, payload, timeout_s):
         deadline = time.time() + timeout_s
@@ -24,6 +25,7 @@ class Channel:
             self._open = {"id": uuid.uuid4().hex, "kind": kind, "payload": payload, "deadline": deadline}
             self._answer = None
             self._cond.notify_all()
+            self._on_change()
             try:
                 while self._answer is None and (left := end - time.monotonic()) > 0:
                     if STOP.is_set():
@@ -32,6 +34,7 @@ class Channel:
                 answer = self._answer
             finally:
                 self._open = None
+                self._on_change()
             return answer[0] if answer else None
 
     def open(self):
