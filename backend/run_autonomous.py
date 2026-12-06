@@ -241,7 +241,14 @@ def resume_game(game_id, timeout_minutes, start_delay=0):
         (game_dir / PERSONAL_STATUS_FILE_FORMAT.format(name)).write_text("")
     update_index(game_id, winner=None, resumed=time.time())
     # the game's clock goes on from its last event (game_time() in game_constants.py)
-    return play(game_id, living, timeout_minutes, stopped_at=events[-1]["ts"])
+    winner = ABORTED
+    try:
+        winner = play(game_id, living, timeout_minutes, stopped_at=events[-1]["ts"])
+    finally:
+        record_id = json.loads((game_dir / GAME_CONFIG_FILE).read_text()).get("record_id")
+        if record_id:
+            end_game(record_id, winner, None, game_dir)
+    return winner
 
 
 def play(game_id, names, timeout_minutes, stopped_at=None):

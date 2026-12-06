@@ -87,7 +87,9 @@ class Records:
                                          headers=headers, timeout=30)
             if response.ok:
                 return True
-            print(f"records: {target}: HTTP {response.status_code}", file=sys.stderr)
-        except Exception as error:  # ponytail: a row the server always rejects stalls the queue
+            print(f"records: {target}: HTTP {response.status_code} {response.text[:200]}", file=sys.stderr)
+            if 400 <= response.status_code < 500 and response.status_code not in (408, 429):
+                return True  # the server will never accept this batch: drop it, don't stall the rest
+        except Exception as error:  # connection errors are retried
             print(f"records: {target}: {error}", file=sys.stderr)
         return False

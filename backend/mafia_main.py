@@ -480,7 +480,8 @@ def main():
     is_resumed = "--resume" in sys.argv  # run_autonomous.py --resume: go on with a stopped game
     config = get_config()
     if config.get("record_id"):
-        event_sink = records.games.event_sink(config["record_id"])
+        seen = len((game_dir / EVENTS_FILE).read_text().splitlines()) if is_resumed else 0
+        event_sink = records.games.event_sink(config["record_id"], start=seen)
     players = get_players(config)
     if config.get(MODERATOR_MODEL_KEY):
         moderator = Moderator(config[MODERATOR_MODEL_KEY], game_dir, config.get(MODERATOR_VOICE_KEY))

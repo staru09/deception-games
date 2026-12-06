@@ -21,15 +21,18 @@ def start_game(game, kind, local_dir, config, room_id=None):
     return record_id
 
 
-def event_sink(record_id):
-    count = itertools.count()
+def event_sink(record_id, start=0):
+    count = itertools.count(start)
 
     def sink(event):
         # upsert, not insert: a retried request whose answer was lost must not fail on the key
+        visible_to = event.get("visible_to")  # Poker's "to" is a bet, so it is not read here
+        if not (isinstance(visible_to, list) and all(isinstance(n, str) for n in visible_to)):
+            visible_to = None
         records().upsert("game_events", {
             "game_id": record_id, "seq": next(count), "ts": event.get("ts"), "type": event.get("type"),
             "data": {k: v for k, v in event.items() if k not in ("ts", "type")},
-            "visible_to": event.get("to")}, "game_id,seq")
+            "visible_to": visible_to}, "game_id,seq")
     return sink
 
 

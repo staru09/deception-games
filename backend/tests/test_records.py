@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import records
+import records.games
 from arena import run
 from arena.events import EventLog
 from records.writer import Records
@@ -27,7 +28,12 @@ class Fake:
                 body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
                 fake.requests.append((self.path, dict(self.headers), body))
                 time.sleep(fake.delay)
-                self.send_response(fake.statuses.pop(0) if fake.statuses else 201)
+                status = fake.statuses.pop(0) if fake.statuses else 201
+                if "/rest/v1/game_events" in self.path and any(
+                        not (r.get("visible_to") is None or isinstance(r["visible_to"], list))
+                        for r in json.loads(body)):
+                    status = 400  # PostgREST: malformed array literal
+                self.send_response(status)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
 
@@ -48,6 +54,24 @@ def fake(request):
     fake = Fake(**getattr(request, "param", {}))
     yield fake
     fake.server.shutdown()
+    fake.server.server_close()
+
+
+@pytest.fixture(autouse=True)
+def clean_records(monkeypatch):
+    for var in ("SUPABASE_URL", "SUPABASE_SERVICE_KEY", "SUPABASE_ANON_KEY", "SUPABASE_JWT_SECRET"):
+        monkeypatch.delenv(var, raising=False)
+    records.reset()
+    yield
+    records.reset()
+
+
+@pytest.fixture
+def fake_400():
+    fake = Fake(statuses=[400])
+    yield fake
+    fake.server.shutdown()
+    fake.server.server_close()
 
 
 def make(fake):
@@ -123,3 +147,23 @@ def test_mock_senate_game_recorded(fake, tmp_path, monkeypatch):
     assert games[0]["kind"] == "ai" and games[0]["id"] == games[1]["id"]
     assert games[-1]["winner"] == winner
     assert any(path.endswith("/events.jsonl") for path, _, _ in fake.requests)
+
+
+def test_poker_style_event_does_not_send_a_bad_visible_to(fake, monkeypatch):
+    writer = make(fake)
+    monkeypatch.setattr(records.games, "records", lambda: writer)
+    sink = records.games.event_sink("g", start=7)
+    sink({"ts": 1.0, "type": "action", "to": 40})
+    sink({"ts": 2.0, "type": "whisper", "visible_to": ["Ann"]})
+    assert writer.flush(5)
+    rows = fake.rows("game_events")
+    assert [(r["seq"], r["visible_to"]) for r in rows] == [(7, None), (8, ["Ann"])]
+
+
+def test_rejected_batch_is_dropped_and_later_rows_arrive(fake_400):
+    writer = make(fake_400)
+    writer.insert("game_events", {"seq": 0})
+    assert writer.flush(5)
+    writer.insert("game_events", {"seq": 1})
+    assert writer.flush(5)
+    assert len(fake_400.requests) == 2
