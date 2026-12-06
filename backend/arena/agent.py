@@ -1,5 +1,9 @@
 """One seat of a turn-based arena game: a model behind OpenRouter, or an offline mock."""
+import os
+import random
+import re
 import threading
+import time
 
 from llm_players.llm_constants import MODEL_NAME_KEY, MOCK_MODEL_NAME
 from llm_players.mock_llm import MOCK_LATENCY_KEY
@@ -8,6 +12,8 @@ from llm_players.openrouter_llm import OpenRouterLLM
 
 STOP = threading.Event()  # set by the launcher on Ctrl-C/SIGTERM: every game ends at its next call
 
+MESSAGE_KINDS = ("debate", "report", "say")
+
 
 class Stopped(Exception):
     pass
@@ -15,8 +21,11 @@ class Stopped(Exception):
 
 class Agent:
 
-    def __init__(self, name, llm_config, game_dir):
+    is_person = False
+
+    def __init__(self, name, llm_config, game_dir, pace=False):
         self.name = name
+        self.pace = pace and os.environ.get("ARENA_AGENT_PACE") != "0"
         self.model = llm_config[MODEL_NAME_KEY]
         # 0 by default so selfchecks run instantly; a table can slow mocks down to watch them live
         self.mock_latency = llm_config.get(MOCK_LATENCY_KEY, 0)
@@ -32,6 +41,23 @@ class Agent:
         (the game knows its legal moves); it is never called for a real model."""
         if STOP.is_set():
             raise Stopped("the launcher was stopped")
+        started = time.monotonic()
+        output = self._answer(system, prompt, kind, mock)
+        if self.pace:
+            self._wait_like_a_person(kind, output, time.monotonic() - started)
+        return output
+
+    def _wait_like_a_person(self, kind, output, took):
+        """Human pace: 3-12 s per decision, minus the model's own latency, plus 1 s per 8 characters
+        of a spoken message (or of a Poker <say>), at most 15 s."""
+        wait = max(0.0, random.uniform(3, 12) - took)
+        said = re.search(r"<say>(.*?)</say>", output, re.S)
+        text = said[1] if said else output if kind in MESSAGE_KINDS else ""
+        wait += min(15, len(text.strip()) / 8)
+        if STOP.wait(wait):
+            raise Stopped("the launcher was stopped")
+
+    def _answer(self, system, prompt, kind, mock):
         if self.llm is None:
             if STOP.wait(self.mock_latency):
                 raise Stopped("the launcher was stopped")
