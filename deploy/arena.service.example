@@ -8,6 +8,8 @@ WorkingDirectory=/opt/arena/backend
 EnvironmentFile=/opt/arena/backend/.env
 ExecStart=/opt/arena/backend/.venv/bin/python server.py --host 127.0.0.1 --port 8000
 Restart=on-failure
+# Stop only the server: it stops its rooms' launchers itself, and the dashboard's AI-only runs live on
+KillMode=process
 
 [Install]
 WantedBy=multi-user.target

@@ -7,8 +7,8 @@ Below, `arena.example.org` stands for your host.
 
 1. Create a project at supabase.com.
 2. Open the SQL editor and run `supabase/migrations/0001_arena.sql`.
-3. Go to Authentication, Providers. Enable Google (step 2 gives you its client id and secret).
-4. Go to Authentication, URL Configuration. Set the Site URL to `https://arena.example.org/auth/signin.html`. Add the same address as a redirect URL.
+3. Go to Authentication, Providers. Enable Google (step 2 gives you its client id and secret). Turn every other provider off, Email included: only a Google account can be an admin.
+4. Go to Authentication, URL Configuration. Set the Site URL to `https://arena.example.org/auth/signin.html`. Add the redirect URL `https://arena.example.org/auth/signin.html**`: the `**` lets the `?next=` of an invite link through, so an invitee who signs in lands at the table.
 5. From Project Settings, API, note the project URL, the anon key, the service key and the JWT secret.
 
 The browser learns the project URL and anon key from `/api/config`. It uses them for sign-in only. The service key stays on the server.
@@ -23,9 +23,11 @@ The browser learns the project URL and anon key from `/api/config`. It uses them
 
 Copy `backend/.env.example` to `backend/.env` and fill in the values. Never commit it.
 
+On a public server `ARENA_PUBLIC_ORIGIN` is required: without it the server accepts only loopback hosts, its cookie is not Secure and dev login may be on.
+
 | Name | Meaning |
 |---|---|
-| `ARENA_PUBLIC_ORIGIN` | `https://arena.example.org`. Sets the allowed Host and Origin, makes the cookie Secure, turns dev login off. |
+| `ARENA_PUBLIC_ORIGIN` | Required on a public server: `https://arena.example.org`. Sets the allowed Host and Origin, makes the cookie Secure, turns dev login off. |
 | `ARENA_SESSION_SECRET` | Signs the session cookie. If unset, one is generated in `web_data/`. |
 | `ARENA_ADMIN_EMAILS` | Comma-separated admin emails. |
 | `ARENA_DEV_AUTH` | `1` enables dev login. Ignored when `ARENA_PUBLIC_ORIGIN` is set. |
@@ -55,6 +57,8 @@ Caddy sends `X-Forwarded-Proto`. The server trusts it only from a loopback peer.
 2. Run `sudo systemctl daemon-reload`.
 3. Run `sudo systemctl enable --now arena`.
 4. Read the log with `journalctl -u arena -f`.
+
+The unit has `KillMode=process`: a stop or restart ends the server only. The server stops its rooms' games itself as it shuts down, and the AI-only runs started from the admin dashboard go on. If the server crashes instead, a room's Mafia launcher goes on alone until its own timeout, then ends its agents; the next start marks that game aborted.
 
 ## 6. Check it works
 
