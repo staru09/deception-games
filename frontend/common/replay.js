@@ -6,14 +6,22 @@
 //   if (game.empty) ... show "no games" / "game not found"
 //   startReplay({ game, controls: element, init, apply, render, godLabel, godDefault });
 //
+// A room's game (?room=<id>) comes from the room socket instead, never from the game files:
+//   const game = await loadRoom();   // { id, config, live: true, feed, settings, skew } or { empty, message? }
+//   startReplay({ game, feed: game.feed, ... });
+// While it runs, every event the server sent is shown (it already filtered them) and the god toggle is
+// hidden; on "over" the events become the full set, the toggle returns and the view jumps to the end.
+//
 //   init(config)        -> a fresh state (called again on every seek, so apply may mutate it)
 //   apply(state, event) -> the state after the event
-//   render(state, ctx)  -> draw; ctx = { god, cursor, total, live, following, playing, speed,
+//   render(state, ctx)  -> draw; ctx = { god, player (a room game, still running), cursor, total, live, following, playing, speed,
 //                          fired: [events played since the last render], events, config, id,
 //                          halt: null | 'aborted' | 'quiet', seek(i) }
 //
 // URL parameters: game=<id>  at=<n>|end  speed=1|4|16  god=0|1
 // See docs/ARENA_CONTRACT.md.
+
+import { connectRoom } from '../play/live.js';
 
 const MIN_GAP = 0.35;   // seconds at 1× between two events of a replay, at least...
 const MAX_GAP = 2.5;    // ...and at most: the real gaps are model latency, often 10 s or more
@@ -55,6 +63,27 @@ export async function loadGame() {
   return { id: String(id), base, config, index };
 }
 
+// ?room=<id>. skew: the server's clock minus ours, in seconds (from the Date header; ±1 s), for deadlines.
+export async function loadRoom() {
+  const id = q.get('room');
+  const res = await fetch(`/api/rooms/${encodeURIComponent(id)}`, { cache: 'no-store' }).catch(() => null);
+  if (res?.status === 401) {
+    location.replace('/auth/signin.html?next=' + encodeURIComponent(location.pathname + location.search));
+    return { empty: 'signin' };
+  }
+  const view = res?.ok ? await res.json().catch(() => null) : null;
+  if (!view) return { empty: 'missing', id };
+  if (view.status === 'lobby') { location.replace(`/play/room.html?id=${encodeURIComponent(id)}`); return { empty: 'lobby' }; }
+  const date = Date.parse(res.headers.get('date'));
+  const skew = Number.isFinite(date) ? (date + 500 - Date.now()) / 1000 : 0;   // the header drops the milliseconds
+  try {
+    const feed = await connectRoom(id);
+    return { id, config: feed.config, live: true, feed, settings: view.settings ?? {}, skew };
+  } catch (e) {
+    return { empty: 'refused', id, message: e.message };   // a cancelled lobby, or the socket refused us
+  }
+}
+
 const ICONS = {
   back: '<path d="M6 5h2v14H6zM20 5v14L9 12z"/>',
   play: '<path d="M7 4l13 8-13 8z"/>',
@@ -63,9 +92,10 @@ const ICONS = {
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
-export async function startReplay({ game, controls, init, apply, render, godLabel = 'God view', godDefault = false }) {
-  const { id, base, config } = game;
-  let index = game.index;
+export async function startReplay({ game, controls, init, apply, render, godLabel = 'God view', godDefault = false, feed = null }) {
+  const { id, base } = game;
+  let config = game.config;
+  let index = game.index ?? [];
   let entry = index.find((g) => String(g.id) === id);
   const events = [];
   let linesRead = 0;
@@ -75,7 +105,8 @@ export async function startReplay({ game, controls, init, apply, render, godLabe
   let fired = [];
   let playing = false, live = false, following = false, halt = null, polls = 0;
   let speed = SPEEDS.includes(+q.get('speed')) ? +q.get('speed') : 1;
-  let god = q.has('god') ? q.get('god') === '1' : godDefault;
+  const godChoice = () => (q.has('god') ? q.get('god') === '1' : godDefault);
+  let god = feed ? true : godChoice();   // a room's live stream: everything it holds is ours to see
 
   const visible = (ev) => god || !ev.spoiler;
   const ts = (i) => (Number.isFinite(events[i]?.ts) ? events[i].ts : 0);
@@ -226,9 +257,10 @@ export async function startReplay({ game, controls, init, apply, render, godLabe
     live$.setAttribute('aria-pressed', String(following && playing));
     $('.rp-halt').textContent = halt === 'aborted' ? 'Game aborted' : halt === 'quiet' ? 'No news for 10 minutes' : '';
     godBox.checked = god;
+    $('.rp-god').hidden = !!feed && live;
     const played = fired;
     fired = [];
-    render(state, { god, cursor, total: events.length, live, following, playing, speed, fired: played,
+    render(state, { god, player: !!feed && live, cursor, total: events.length, live, following, playing, speed, fired: played,
       events, config, id, halt, seek: (i) => { playing = false; seek(i); } });
   }
 
@@ -246,6 +278,21 @@ export async function startReplay({ game, controls, init, apply, render, godLabe
     if (document.hidden) edgeWhenHidden = following && playing;
     else if (edgeWhenHidden && cursor < events.length) goLive();
   });
+
+  if (feed) {
+    live = true;
+    feed.onEvent((ev) => { if (live) { events.push(ev); draw(); } });
+    feed.onOver((m) => {
+      events.splice(0, events.length, ...m.events);   // the whole game, every secret included
+      config = m.config;
+      live = following = playing = false;
+      halt = m.winner === 'aborted' ? 'aborted' : null;
+      god = godChoice();
+      seek(events.length);
+    });
+    if (live) goLive();
+    return;
+  }
 
   await pull();
   live = status() === 'live';

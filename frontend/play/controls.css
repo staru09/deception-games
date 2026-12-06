@@ -1,0 +1,53 @@
+/* A player's controls on a game page (?room=): the game-room look of the home page (Lilita One,
+   Nunito, ink outlines, pills) in a panel under the stage; on a phone, above it. */
+@import url('https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;700;800;900&display=swap');
+
+.app.room {
+  grid-template: "top top" auto "stage log" minmax(0, 1fr) "play log" auto "ctl log" auto / minmax(0, 1fr) clamp(300px, 27vw, 400px);
+}
+@media (max-width: 800px) {
+  .app.room { grid-template: "top" auto "play" auto "stage" auto "ctl" auto "log" auto / minmax(0, 1fr); }
+}
+
+.play {
+  --ink: #1e2240; --cream: #fbf1dd; --card: #fffaf0; --yellow: #ffc23a; --red: #e2493e; --green: #4fae46; --blue: #3d7fd6;
+  --pt: var(--ink); --pm: #5d5f78;
+  grid-area: play; display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: 10px;
+  font: 600 15px/1.45 'Nunito', system-ui, sans-serif; color: var(--pt);
+}
+@media (prefers-color-scheme: dark) { .play { --card: #232845; --cream: #1c2038; --pt: #f6ecd8; --pm: #b9bad0; } }
+@media (max-width: 640px) { .play { grid-template-columns: minmax(0, 1fr); } }
+.play[hidden] { display: none; }
+.play p { margin: 0; }
+.play b { font-weight: 900; }
+
+.you-card, .ask { padding: 12px 14px; border: 3px solid var(--ink); border-radius: 16px; background: var(--card); box-shadow: 0 4px 0 var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.you-card { display: grid; gap: 4px; align-content: start; }
+.you-label { font: 400 13px 'Lilita One', system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--pm); }
+.you-name { font: 400 24px/1.1 'Lilita One', system-ui, sans-serif; }
+.you-role { justify-self: start; padding: 1px 12px; border: 2px solid var(--ink); border-radius: 999px; font-weight: 900; color: #fff; background: var(--blue); }
+.you-role.loyalist { background: var(--green); }
+.you-role.conspirator, .you-role.usurper { background: var(--red); }
+.you-card p { font-size: 13.5px; color: var(--pm); }
+.you-card .allies { color: var(--pt); }
+
+.ask { display: grid; gap: 8px; align-content: start; }
+.ask.on { background: var(--cream); border-color: var(--ink); box-shadow: 0 4px 0 var(--ink), 0 0 0 4px var(--yellow); }
+.ask .wait { color: var(--pm); }
+.ask-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 400 18px 'Lilita One', system-ui, sans-serif; }
+.timer { padding: 0 10px; border: 2px solid var(--ink); border-radius: 999px; background: #fff; color: var(--ink); font: 800 15px 'Nunito', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.timer.low { background: var(--red); color: #fff; }
+.question { font-weight: 800; }
+.situation { font-size: 13.5px; color: var(--pm); }
+.ask textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font: 600 15px 'Nunito', system-ui, sans-serif; resize: vertical; }
+.options { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.play .pill {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 6px 18px; border: 3px solid var(--ink); border-radius: 999px;
+  background: var(--yellow); color: var(--ink); font: 800 15px 'Nunito', system-ui, sans-serif; cursor: pointer;
+  box-shadow: 0 4px 0 var(--ink); transition: transform .12s, box-shadow .12s;
+}
+.play .pill:hover { transform: translateY(-2px); box-shadow: 0 6px 0 var(--ink); }
+.play .pill:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.play .pill:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.play .pill.quiet { background: #fff; }

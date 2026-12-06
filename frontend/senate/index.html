@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../common/arena.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../play/controls.css">
 <!-- scene.js (and the Mafia scene modules it reuses) import Three.js through this map -->
 <script type="importmap">
 {
@@ -31,6 +32,7 @@
     <div class="caption glass" id="caption" role="status" aria-live="polite"></div>
   </main>
   <section class="board" id="board" aria-label="Board"></section>
+  <section id="play" aria-label="Your seat" hidden></section>
   <div class="rp-wrap glass" id="controls"></div>
   <aside class="log glass" aria-label="Transcript"><h2>Transcript</h2><ol id="log" aria-live="polite"></ol></aside>
 </div>

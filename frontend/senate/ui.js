@@ -115,7 +115,7 @@ let lastBoard = '', lastCaption = '', logCount = 0, logGod = null;
 export function render(s, ctx, has3d) {
   const reveal = ctx.god || s.over;
   const roleOf = (name) => (reveal ? s.roles[name] ?? ctx.config.players.find((p) => p.name === name)?.role : null);
-  $('meta').textContent = `Game ${ctx.id}${s.round ? ` \u00b7 Round ${s.round}` : ''} \u00b7 ${s.players.filter((p) => p.alive).length} of ${s.players.length} alive${ctx.god ? ' \u00b7 God view' : ''}`;
+  $('meta').textContent = `Game ${ctx.id}${s.round ? ` \u00b7 Round ${s.round}` : ''} \u00b7 ${s.players.filter((p) => p.alive).length} of ${s.players.length} alive${ctx.god && !ctx.player ? ' \u00b7 God view' : ''}`;
   if (has3d) {
     const caption = stage(s, ctx, true);
     if (caption !== lastCaption) $('caption').innerHTML = lastCaption = caption;
