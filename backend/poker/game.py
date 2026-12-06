@@ -80,6 +80,10 @@ def parse_action(text, legal):
     return ("raise", max(low, min(high, round(float(amount)))))
 
 
+def clean_say(text):
+    return " ".join(re.sub(r"<[^>]*>", "", text).split())[:SAY_LIMIT]
+
+
 def describe(legal, cur_word):
     parts = ["fold", f"call {legal['to_call_amount']}"] if legal["to_call"] else ["check"]
     if legal["raise"]:
@@ -164,6 +168,10 @@ class Hand:
             talk = f"<say>{random.choice(MOCK_SAYS)}</say>" if g.table_talk and random.random() < 0.3 else ""
             return f"<action>{answer}</action>{talk}"
 
+        if getattr(agent, "is_person", False):
+            picked = self.person_decide(i, agent, legal)
+            if picked:  # else the request handed the seat to an agent: it acts this turn
+                return picked
         prompt = self.prompt(i, legal)
         answer = agent.ask(SYSTEM, prompt, "action", mock)
         action = parse_action(tag(answer, "action"), legal)
@@ -179,6 +187,34 @@ class Hand:
             agent.logger.log_call("invalid:action", " ".join(map(str, action)), f"no legal action in: {answer!r}")
         say = (tag(answer, "say") or "")[:SAY_LIMIT] if g.table_talk else ""
         return action, say
+
+    def person_decide(self, i, seat, legal):
+        """(action, say) from a person's seat, or None when the seat was just taken over. The answer is
+        untrusted JSON: anything unreadable is a check (nothing owed) or a fold."""
+        payload = {"legal": {"to_call": legal["to_call"], "to_call_amount": legal["to_call_amount"],
+                             "raise": list(legal["raise"]) if legal["raise"] else None,
+                             "word": "raise" if self.cur else "bet"},
+                   "hand": self.n, "street": self.street}
+        answer = seat.request("action", payload)
+        if not seat.is_person:
+            return None
+        action = say = None
+        if isinstance(answer, dict):
+            word, to = answer.get("action"), answer.get("to")
+            if word in ("fold", "check", "call", "raise", "allin"):
+                if isinstance(to, (int, float)) and not isinstance(to, bool) and to == to:
+                    to = max(0, min(to, 10 ** 9))  # clamped later into the legal range
+                    word += f" {int(to)}"
+                action = parse_action(word, legal)
+            if isinstance(answer.get("say"), str) and self.g.table_talk:
+                say = clean_say(answer["say"])
+        if action is None:
+            action = (("fold",) if legal["to_call"] else ("check",))
+            if answer is not None:
+                seat.logger.log_call("invalid:action", " ".join(map(str, action)), f"no legal action in: {answer!r}"[:500])
+        else:
+            seat.logger.log_call("action", " ".join(map(str, action)), f"[person] chose {action}")
+        return action, say or ""
 
     def betting(self, first):
         """The betting round. Returns the seat that folded, or None."""
@@ -259,17 +295,20 @@ class Hand:
 
 class Game:
 
-    def __init__(self, config, game_dir, log):
+    def __init__(self, config, game_dir, log, seats=None):
+        seats = seats or {}
         self.log, self.hands, self.seed = log, config["hands"], config["seed"]
         self.table_talk = config["table_talk"]
-        self.agents = [Agent(p["name"], p["llm_config"], game_dir) for p in config["players"]]
+        self.agents = [seats.get(p["name"]) or Agent(p["name"], p["llm_config"], game_dir, pace=config.get("pace", False))
+                       for p in config["players"]]
         self.names = [a.name for a in self.agents]
         self.totals = dict.fromkeys(self.names, 0)
         self.history = []
 
 
-def play(config, game_dir, log):
-    g = Game(config, game_dir, log)
+def play(config, game_dir, log, seats=None):
+    """seats: {name: a ready-made seat (a PersonSeat) that stands in for that name's Agent}."""
+    g = Game(config, game_dir, log, seats)
     for n in range(1, g.hands + 1):
         Hand(g, n).play()
     a, b = g.names

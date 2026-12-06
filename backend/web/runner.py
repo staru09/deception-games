@@ -18,7 +18,7 @@ from records.games import end_game, event_sink, new_record_id, start_game
 from .hub import GameHub
 from .rooms import Room, Rooms
 
-PLAYABLE = {"senate"}  # games a room can start; Poker (task 12) and Mafia (task 14) join later
+PLAYABLE = {"senate", "poker"}  # games a room can start; Mafia (task 14) joins later
 PERSON = "person"
 MIXED_GAMES = ("senate", "poker", "mafia")  # data dirs; misinformation shares Mafia's
 
@@ -75,7 +75,7 @@ class Runner:
                                        "name": name, "taken_over": False}, "room_id,seat_no")
 
         hub = GameHub(game, config, self.loop)
-        timeouts = {"choice": s["senate_choice_s"], "say": s["senate_say_s"]}
+        timeouts = {"choice": s["senate_choice_s"], "say": s["senate_say_s"], "action": s["poker_action_s"]}
         seats = {name: PersonSeat(name, hub.channel(name).ask, timeouts, self._takeover(room, seat, name, game_dir),
                                   Logger(name, game_dir))
                  for name, seat in seat_of.items() if seat.kind == PERSON}
