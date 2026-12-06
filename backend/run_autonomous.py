@@ -29,6 +29,9 @@ Cost: on every turn a player asks its model, with the whole chat so far, whether
 "seconds_between_turns" (in "llm_defaults" or per seat) is the pause after each turn, so
 it sets how many of these calls a game makes. Without it a player asks again right away.
 
+A seat with the model "person" is a person's: the web server plays it through the game's files
+(mafia_person.py) and starts it with --room <room id>, which records the game as a mixed one.
+
 Games are written to ./autonomous_games (or LLMAFIA_GAMES_DIR), one after the other, or with
 --parallel N, N at a time (one launcher at a time: it alone hands out the game ids).
 
@@ -51,6 +54,10 @@ os.environ.setdefault("LLMAFIA_GAMES_DIR", "./autonomous_games")
 
 import argparse
 import json
+try:
+    import fcntl  # several launchers (one per room) may share a games dir: see update_index
+except ImportError:  # Windows: run one launcher per games dir
+    fcntl = None
 import random
 import signal
 import subprocess
@@ -75,6 +82,7 @@ from records.games import end_game, start_game
 from prepare_game import get_next_free_game_id, init_game
 
 MINIMUM_NUM_PLAYERS = 4
+PERSON = "person"  # a seat's model when a person plays it
 DEFAULT_TIMEOUT_MINUTES = 60
 ABORTED = "aborted"
 SECONDS_FOR_PLAYERS_TO_EXIT = 10
@@ -130,12 +138,17 @@ def is_mock(seat):
     return seat["model"] == MOCK_MODEL_NAME
 
 
+def needs_api(model):
+    return model not in (MOCK_MODEL_NAME, PERSON, None, "")
+
+
 def get_moderator_model(table):
     """The table's "moderator" model; by default Haiku, or "mock" when every seat is mock (so a
     dry run makes no API call). "moderator": null plays without narration."""
     if "moderator" in table:
         return table["moderator"]
-    return MOCK_MODEL_NAME if all(map(is_mock, table[PLAYERS_KEY_IN_CONFIG])) else DEFAULT_MODERATOR_MODEL
+    models = [seat["model"] for seat in table[PLAYERS_KEY_IN_CONFIG]]
+    return DEFAULT_MODERATOR_MODEL if any(map(needs_api, models)) else MOCK_MODEL_NAME
 
 
 def get_voice(table):
@@ -168,7 +181,9 @@ def build_game_config(table, table_path):
             USE_TURN_TOKEN_KEY: DEFAULT_USE_TURN_TOKEN,
             ASYNC_TYPE_KEY: SCHEDULE_THEN_GENERATE_TYPE,
             WORDS_PER_SECOND_WAITING_KEY: 3,  # pretend typing time, also slows down the chat
-            LET_OTHERS_OPEN_KEY: False,  # there is no human to open the discussion
+            # no human opens the discussion; with people at the table either: an agent that always
+            # waited for someone else to speak first would tell who the people are
+            LET_OTHERS_OPEN_KEY: False,
             **table.get("llm_defaults", {}),
             **{key: value for key, value in seat.items() if key not in ("role", "model")},
         }
@@ -191,8 +206,12 @@ def build_game_config(table, table_path):
 
 def update_index(game_id, **fields):
     """The list of games that the viewer's game picker reads."""
-    with LOCK:  # games running in parallel all update it
-        _update_index(game_id, **fields)
+    with LOCK:  # games running in parallel all update it, and so do the launchers of other rooms
+        lock_file = (Path(DIRS_PREFIX) / GAMES_INDEX_FILE).with_suffix(".lock")
+        with open(lock_file, "w") as lock:
+            if fcntl:
+                fcntl.flock(lock, fcntl.LOCK_EX)  # released when the file closes
+            _update_index(game_id, **fields)
 
 
 def _update_index(game_id, **fields):
@@ -208,7 +227,7 @@ def _update_index(game_id, **fields):
     os.replace(temporary_file, index_file)
 
 
-def run_game(table, table_path, timeout_minutes, start_delay=0):
+def run_game(table, table_path, timeout_minutes, start_delay=0, room=None):
     # Games running in parallel start a few seconds apart, so that the providers don't get
     # every game's first calls at the same moment.
     if STOP.wait(start_delay):
@@ -217,10 +236,14 @@ def run_game(table, table_path, timeout_minutes, start_delay=0):
         game_id = get_next_free_game_id()
         config = build_game_config(table, table_path)
         game_dir = Path(DIRS_PREFIX) / game_id
-        record_id = config["record_id"] = start_game("mafia", "ai", game_dir, config)
+        extra = {"room": room} if room else {}
+        config.update(extra)
+        record_id = config["record_id"] = start_game("mafia", "mixed" if room else "ai", game_dir, config,
+                                                     room_id=room)
         init_game(game_id, config)
+        print(f"Game {game_id}: started", flush=True)  # the web server waits for this line
         models = sorted({player[LLM_CONFIG_KEY][MODEL_NAME_KEY] for player in config[PLAYERS_KEY_IN_CONFIG]})
-        update_index(game_id, started=time.time(), models=models, winner=None)
+        update_index(game_id, started=time.time(), models=models, winner=None, record_id=record_id, **extra)
     winner = ABORTED
     try:
         winner = play(game_id, [player["name"] for player in config[PLAYERS_KEY_IN_CONFIG]],
@@ -252,8 +275,12 @@ def resume_game(game_id, timeout_minutes, start_delay=0):
 
 
 def play(game_id, names, timeout_minutes, stopped_at=None):
-    """Runs the game's manager and one process per named player until the game ends."""
+    """Runs the game's manager and one process per named player until the game ends. A person's
+    seat gets no process: the web server plays it."""
     game_dir = Path(DIRS_PREFIX) / game_id
+    config = json.loads((game_dir / GAME_CONFIG_FILE).read_text())
+    people = {player["name"] for player in config[PLAYERS_KEY_IN_CONFIG]
+              if player[LLM_CONFIG_KEY][MODEL_NAME_KEY] == PERSON}
     # PYTHONUTF8: on Windows a model's first non-cp1252 character would crash its player
     environment = {**os.environ, "PYTHONUTF8": "1"}
     if stopped_at is not None:
@@ -271,7 +298,8 @@ def play(game_id, names, timeout_minutes, stopped_at=None):
     processes = {"manager": start("mafia_main.py", *(["--resume"] if stopped_at is not None else []),
                                   console_name="manager")}
     for name in names:
-        processes[name] = start("llm_interface.py", name, console_name=name)
+        if name not in people:
+            processes[name] = start("llm_interface.py", name, console_name=name)
     manager = processes["manager"]
     deadline = time.time() + timeout_minutes * 60
     problem = None
@@ -326,6 +354,7 @@ def main():
                         help="a game that takes longer is aborted")
     parser.add_argument("-p", "--parallel", type=int, default=1,
                         help="how many games to run at the same time (each is ~9 processes, ~165 MB)")
+    parser.add_argument("--room", help="the web server's room id: the games are recorded as mixed ones")
     args = parser.parse_args()
     if bool(args.table_config) == bool(args.resume):
         parser.error("give either a table config or --resume with game ids")
@@ -343,14 +372,15 @@ def main():
         table = json.loads(table_path.read_text())
         validate_table(table)
         models = [seat["model"] for seat in table[PLAYERS_KEY_IN_CONFIG]] + [get_moderator_model(table)]
-    if any(model not in (MOCK_MODEL_NAME, None, "") for model in models) \
+    if any(map(needs_api, models)) \
             and not os.environ.get(OPENROUTER_API_KEY_KEYWORD):
         sys.exit(f"{OPENROUTER_API_KEY_KEYWORD} is not set")
     if table and get_voice(table) and not os.environ.get(DEEPGRAM_API_KEY_KEYWORD):
         print(f"Note: {DEEPGRAM_API_KEY_KEYWORD} is not set, so the moderator will not speak",
               flush=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that `finally` stops the games
-    mark_unfinished_games_aborted()
+    if not args.room:  # the games of other rooms run on; the web server marks those it left at its start
+        mark_unfinished_games_aborted()
     parallel = max(1, min(args.parallel, args.games))
     pool = ThreadPoolExecutor(parallel)
     if args.resume:
@@ -359,7 +389,7 @@ def main():
                    for i, game_id in enumerate(args.resume)]
     else:
         futures = [pool.submit(run_game, table, table_path, args.timeout_minutes,
-                               STAGGER_SECONDS * i if i < parallel else 0) for i in range(args.games)]
+                               STAGGER_SECONDS * i if i < parallel else 0, args.room) for i in range(args.games)]
     try:
         winners = [future.result() for future in futures]
     except BaseException:  # Ctrl-C or SIGTERM: every running game stops its processes

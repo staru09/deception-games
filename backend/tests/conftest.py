@@ -20,8 +20,8 @@ def no_real_supabase(monkeypatch):
     records.reset()
 
 
-@pytest.fixture
-def client(tmp_path, monkeypatch):
+def arena_env(monkeypatch, tmp_path):
+    """The test server's environment: data dirs under tmp_path, dev login, no pacing, no network."""
     for var in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_JWT_SECRET",
                 "ARENA_PUBLIC_ORIGIN"):
         monkeypatch.delenv(var, raising=False)
@@ -36,6 +36,11 @@ def client(tmp_path, monkeypatch):
                        "ARENA_SESSION_SECRET": "test-session-secret-0123456789abcdef",
                        "ARENA_ADMIN_EMAILS": "admin@dev.local"}.items():
         monkeypatch.setenv(var, value)
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    arena_env(monkeypatch, tmp_path)
     # base_url keeps the Host allowlist real; requests that need it send Origin: http://127.0.0.1
     with TestClient(create_app(), base_url="http://127.0.0.1") as c:
         yield c

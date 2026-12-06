@@ -1,6 +1,6 @@
 """What each viewer of a live Mafia game (either variant) may see."""
 from game_constants import (DAYTIME_MINUTES_KEY, DETECTIVE_ROLE, FALSE_DETECTIVE_ROLE, MISINFORMATION_VARIANT,
-                            NIGHTTIME_MINUTES_KEY, VARIANT_KEY, VILLAGER_ROLE)
+                            NIGHTTIME_MINUTES_KEY, VARIANT_KEY, get_role_string)
 
 PUBLIC = {"phase", "vote_open", "tie", "game_over"}
 PRIVATE = {"protect": "doctor", "investigate": "detective"}  # type -> the field naming who sees it
@@ -8,10 +8,8 @@ MAFIA = "mafia"
 
 
 def role_of(player):
-    """The role a seat believes it has: a false detective is told it is the detective."""
-    if player["is_mafia"]:
-        return MAFIA
-    role = player.get("special_role") or VILLAGER_ROLE
+    """The role the game tells a seat it has: a false detective is told it is the detective."""
+    role = get_role_string(player["is_mafia"], player.get("special_role", ""))
     return DETECTIVE_ROLE if role == FALSE_DETECTIVE_ROLE else role
 
 
@@ -32,8 +30,9 @@ def redact(event, viewer, config):
     seat = next((p for p in config["players"] if p["name"] == viewer), None)
     if kind in PUBLIC:
         return dict(event)
-    if kind in ("message", "vote"):  # the night's talk and votes are the mafia's own
-        return dict(event) if event.get("phase") != "night" or (seat and seat["is_mafia"]) else None
+    if kind in ("message", "vote"):  # the day's are public, the night's the mafia's own, anything else no one's
+        phase = event.get("phase")
+        return dict(event) if phase == "day" or (phase == "night" and seat and seat["is_mafia"]) else None
     if kind in PRIVATE:
         if viewer is None or viewer != event.get(PRIVATE[kind]):
             return None

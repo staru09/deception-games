@@ -212,7 +212,8 @@ def test_startup_marks_unfinished_mixed_games_aborted(client, tmp_path, monkeypa
         (tmp_path / "poker_mixed_games").mkdir()
         (tmp_path / "poker_mixed_games" / "index.json").write_text("{corrupt")
         (tmp_path / "mafia_mixed_games").mkdir()
-        (tmp_path / "mafia_mixed_games" / "index.json").write_text(json.dumps([{"id": "0001", "winner": None}]))
+        (tmp_path / "mafia_mixed_games" / "index.json").write_text(json.dumps(
+            [{"id": "0001", "winner": None, "room": "r3", "record_id": "33333333-3333-3333-3333-333333333333"}]))
         monkeypatch.setenv("SUPABASE_URL", fake.url)
         monkeypatch.setenv("SUPABASE_SERVICE_KEY", "key")
         records.reset()
@@ -224,8 +225,9 @@ def test_startup_marks_unfinished_mixed_games_aborted(client, tmp_path, monkeypa
         assert [g["winner"] for g in index] == ["aborted", "loyalists"]
         assert json.loads((tmp_path / "mafia_mixed_games" / "index.json").read_text())[0]["winner"] == "aborted"
         games = fake.rows("games")
-        assert [(g["id"], g["winner"]) for g in games] == [("11111111-1111-1111-1111-111111111111", "aborted")]
-        assert {"id": "r1", "status": "cancelled"}.items() <= fake.rows("rooms")[0].items()
+        assert sorted((g["id"], g["winner"]) for g in games) == [("11111111-1111-1111-1111-111111111111", "aborted"),
+                                                                 ("33333333-3333-3333-3333-333333333333", "aborted")]
+        assert sorted((r["id"], r["status"]) for r in fake.rows("rooms")) == [("r1", "cancelled"), ("r3", "cancelled")]
     finally:
         fake.server.shutdown()
         fake.server.server_close()

@@ -44,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     traceback.print_exc()
         task = asyncio.create_task(expire())
         yield
+        await asyncio.to_thread(app.state.runner.shutdown)  # no Mafia process outlives the server
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task

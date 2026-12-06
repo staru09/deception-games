@@ -1,25 +1,39 @@
 """Turns a started room into a running game: the table from its seats, person seats on hub channels,
-the game in a daemon thread of this process, and the records. Mixed games live in <game>_mixed_games/."""
+the game in a daemon thread of this process, and the records. Mixed games live in <game>_mixed_games/.
+Mafia is the exception: run_autonomous.py runs it in processes of their own, and each person's seat
+is a mafia_person.Bridge over the game's files."""
 import importlib
 import json
+import os
+import re
+import signal
+import subprocess
 import sys
 import threading
+import time
 import traceback
+from contextlib import suppress
 from datetime import datetime, timezone
 
 from arena import run
 from arena.agent import Agent, llm_config_for
 from arena.events import EventLog
 from arena.person import PersonSeat
+from game_constants import (DAYTIME_MINUTES_KEY, FALSE_DETECTIVE_ROLE, MAFIA_ROLE, MISINFORMATION_VARIANT,
+                            NIGHTTIME_MINUTES_KEY, POLL_SECONDS, VARIANT_KEY, VILLAGER_ROLE, get_role_string)
 from llm_players.logger import Logger
+from mafia_person import Bridge
 from records import records
 from records.games import end_game, event_sink, new_record_id, start_game
 
 from .hub import GameHub
 from .rooms import Room, Rooms
 
-PLAYABLE = {"senate", "poker"}  # games a room can start; Mafia (task 14) joins later
+MAFIA = {"mafia", "misinformation"}  # one engine, run_autonomous.py
+PLAYABLE = {"senate", "poker", *MAFIA}  # games a room can start
 PERSON = "person"
+LAUNCHER_EXIT_S = 30  # after game_over the launcher waits for its players, then records the game
+SHUTDOWN_S = 3  # a stopped launcher marks its game aborted, then its group is killed
 MIXED_GAMES = ("senate", "poker", "mafia")  # data dirs; misinformation shares Mafia's
 
 
@@ -37,6 +51,10 @@ class Runner:
         self.rooms, self.settings, self.loop = rooms, settings, loop
         self.hubs: dict[str, GameHub] = {}
         self.names: dict[str, dict[str, str]] = {}  # room id -> {user id: in-game name}
+        self.launches: dict[str, subprocess.Popen] = {}  # room id -> Mafia launcher, leader of its process group
+        self.bridges: dict[str, dict[str, Bridge]] = {}  # room id -> {in-game name: person's bridge}
+        self.agents: dict[str, list[subprocess.Popen]] = {}  # room id -> agents that took a person's seat
+        self.launch_lock = threading.Lock()  # one Mafia launcher at a time picks its game id
 
     def hub(self, room_id) -> GameHub | None:
         return self.hubs.get(room_id)
@@ -44,7 +62,12 @@ class Runner:
     def viewer(self, room_id, user) -> str | None:
         return self.names.get(room_id, {}).get(user.id) if user else None
 
+    def bridge(self, room_id, user) -> Bridge | None:
+        return self.bridges.get(room_id, {}).get(self.viewer(room_id, user))
+
     def start(self, room: Room) -> None:
+        if room.game in MAFIA:
+            return self._start_mafia(room)
         game, s = room.game, room.settings
         module = importlib.import_module(run.GAMES[game])
         table = {"players": [{"model": PERSON if seat.kind == PERSON else seat.model,
@@ -65,14 +88,7 @@ class Runner:
         record_id = new_record_id()
         game_id, game_dir = run.create_game(game, root, config, None, {"room": room.id, "record_id": record_id})
         start_game(game, "mixed", game_dir, config, room_id=room.id, record_id=record_id)
-        records().upsert("rooms", {"id": room.id, "game": game, "host_id": room.host_id, "status": "running",
-                                   "settings": room.settings,
-                                   "created_at": datetime.fromtimestamp(room.created_at, timezone.utc).isoformat(),
-                                   "started_at": _now()}, "id")
-        for name, seat in seat_of.items():
-            records().upsert("seats", {"room_id": room.id, "seat_no": seat.seat_no, "kind": seat.kind,
-                                       "user_id": seat.user_id, "model": seat.model, "role": seat.role,
-                                       "name": name, "taken_over": False}, "room_id,seat_no")
+        self._record_start(room, seat_of)
 
         hub = GameHub(game, config, self.loop)
         timeouts = {"choice": s["senate_choice_s"], "say": s["senate_say_s"], "action": s["poker_action_s"]}
@@ -110,13 +126,160 @@ class Runner:
         self.hubs[room.id] = hub
         self.names[room.id] = {seat.user_id: name for name, seat in seat_of.items() if seat.kind == PERSON}
 
+    def _record_start(self, room, seat_of):
+        records().upsert("rooms", {"id": room.id, "game": room.game, "host_id": room.host_id, "status": "running",
+                                   "settings": room.settings,
+                                   "created_at": datetime.fromtimestamp(room.created_at, timezone.utc).isoformat(),
+                                   "started_at": _now()}, "id")
+        for name, seat in seat_of.items():
+            records().upsert("seats", {"room_id": room.id, "seat_no": seat.seat_no, "kind": seat.kind,
+                                       "user_id": seat.user_id, "model": seat.model, "role": seat.role,
+                                       "name": name, "taken_over": False}, "room_id,seat_no")
+
+    def _record_takeover(self, room, seat):  # admin-only record: the seat is an agent from here on
+        records().upsert("seats", {"room_id": room.id, "seat_no": seat.seat_no, "taken_over": True}, "room_id,seat_no")
+
     def _takeover(self, room, seat, name, game_dir):
-        def takeover():  # admin-only record: the seat is an agent from here on
-            records().upsert("seats", {"room_id": room.id, "seat_no": seat.seat_no, "taken_over": True},
-                             "room_id,seat_no")
+        def takeover():
+            self._record_takeover(room, seat)
             return Agent(name, llm_config_for({"model": room.settings["default_model"]}, {}), game_dir,
                          pace=self.settings.agent_pace)
         return takeover
+
+    # ---- Mafia: a launcher subprocess, bridges for the people, and a thread that tails events.jsonl
+
+    def _start_mafia(self, room: Room) -> None:
+        """Blocks until the launcher has made the game (well under a second): call it off the event loop."""
+        s, root = room.settings, mixed_dir(room.game)
+        (root / "rooms").mkdir(parents=True, exist_ok=True)
+        table = {"players": [{"model": PERSON if seat.kind == PERSON else seat.model, "role": seat.role}
+                             for seat in room.seats],
+                 "daytime_minutes": s["day_minutes"], "nighttime_minutes": s["night_minutes"],
+                 "voice": None, "night_pacing": False,
+                 **({"variant": MISINFORMATION_VARIANT} if room.game == "misinformation" else {})}
+        table_path = root / "rooms" / f"{room.id}.json"
+        table_path.write_text(json.dumps(table, indent=1))
+        log_path = root / "rooms" / f"{room.id}.log"  # the launcher's errors
+        with self.launch_lock, open(log_path, "w") as log:
+            proc = subprocess.Popen([sys.executable, "-u", "run_autonomous.py", str(table_path), "--games", "1",
+                                     "--room", room.id], cwd=run.BACKEND_DIR, env=self._mafia_env(root),
+                                    stdout=subprocess.PIPE, stderr=log, text=True, start_new_session=True)
+            self.launches[room.id] = proc
+            started = next((m for line in proc.stdout if (m := re.match(r"Game (\d+): started", line))), None)
+        try:
+            if not started:
+                raise RuntimeError(f"the Mafia launcher failed, see {log_path}")
+            game_dir = root / started[1]
+            config = json.loads((game_dir / "config.json").read_text())
+
+            def role(p):  # as the room dealt it: the false detective was dealt a villager
+                return MAFIA_ROLE if p["is_mafia"] else VILLAGER_ROLE if p["special_role"] == FALSE_DETECTIVE_ROLE \
+                    else p["special_role"]
+            pools = {}
+            for seat in room.seats:
+                pools.setdefault((PERSON if seat.kind == PERSON else seat.model, seat.role), []).append(seat)
+            seat_of = {p["name"]: pools[(p["llm_config"]["model_name"], role(p))].pop(0) for p in config["players"]}
+            self._record_start(room, seat_of)
+            # the hub needs only who is who: config.json also holds the models
+            hub = GameHub(room.game, {"players": [{"name": p["name"], "is_mafia": p["is_mafia"],
+                                                   "special_role": p["special_role"],
+                                                   "role": get_role_string(p["is_mafia"], p["special_role"])}
+                                                  for p in config["players"]],
+                                      **{k: config[k] for k in (VARIANT_KEY, DAYTIME_MINUTES_KEY,
+                                                                NIGHTTIME_MINUTES_KEY) if k in config}}, self.loop)
+            bridges = {name: Bridge(game_dir, name, hub.channel(name), {"vote": s["mafia_vote_s"]},
+                                    s["default_model"], self._spawn_agent(room, seat, root, game_dir))
+                       for name, seat in seat_of.items() if seat.kind == PERSON}
+            for bridge in bridges.values():
+                bridge.start()
+        except Exception:
+            self._kill(room.id)
+            raise
+        self.bridges[room.id] = bridges
+        threading.Thread(target=self._tail, args=(room, proc, game_dir, hub), name=f"room-{room.id}",
+                         daemon=True).start()
+        self.hubs[room.id] = hub
+        self.names[room.id] = {seat.user_id: name for name, seat in seat_of.items() if seat.kind == PERSON}
+
+    @staticmethod
+    def _mafia_env(root):
+        return {**os.environ, "LLMAFIA_GAMES_DIR": str(root), "PYTHONUTF8": "1"}
+
+    def _spawn_agent(self, room, seat, root, game_dir):
+        def spawn(name):  # like run_autonomous.play() starts a player
+            self._record_takeover(room, seat)
+            with open(game_dir / f"console_{name}.txt", "a") as console:
+                self.agents.setdefault(room.id, []).append(subprocess.Popen(
+                    [sys.executable, "-u", "llm_interface.py", game_dir.name, name], cwd=run.BACKEND_DIR,
+                    env=self._mafia_env(root), stdout=console, stderr=subprocess.STDOUT, start_new_session=True))
+        return spawn
+
+    def _tail(self, room, proc, game_dir, hub):
+        """Publishes each new line of events.jsonl, until game_over or the launcher's exit; then ends the room."""
+        winner, offset = None, 0
+        try:
+            while winner is None:
+                exited = proc.poll() is not None  # before the read: the last lines are read after the exit
+                with open(game_dir / "events.jsonl", "rb") as f:
+                    f.seek(offset)
+                    chunk = f.read()
+                chunk = chunk[:chunk.rfind(b"\n") + 1]  # whole lines only
+                offset += len(chunk)
+                for line in chunk.splitlines():
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    hub.publish(event)
+                    if event.get("type") == "game_over":
+                        winner = event.get("winner")
+                if exited:
+                    break
+                time.sleep(POLL_SECONDS)
+        except Exception:
+            traceback.print_exc()
+        winner = winner or run.ABORTED
+        status = "cancelled" if winner == run.ABORTED else "finished"
+        for bridge in self.bridges.get(room.id, {}).values():
+            bridge.stop()
+        for step in (lambda: records().upsert("rooms", {"id": room.id, "status": status, "ended_at": _now()}, "id"),
+                     lambda: self.rooms.finish(room.id, status),
+                     lambda: hub.end(winner)):
+            try:
+                step()
+            except Exception:
+                traceback.print_exc()
+        with suppress(subprocess.TimeoutExpired):  # it records the game, then exits by itself
+            proc.wait(LAUNCHER_EXIT_S)
+        self._kill(room.id)
+
+    def _kill(self, room_id):
+        """Kills the room's launcher with its process group, and the agents that took seats."""
+        proc = self.launches.get(room_id)
+        if proc:
+            if proc.poll() is None:  # not reaped yet, so its pid (the group's id) can't belong to anyone else
+                with suppress(ProcessLookupError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            if proc.stdout:
+                proc.stdout.close()
+        for agent in self.agents.get(room_id, []):
+            agent.kill()
+            agent.wait()
+
+    def shutdown(self):
+        """Server shutdown: every launcher marks its game aborted (SIGTERM), then its group is killed."""
+        for room_id, proc in self.launches.items():
+            for bridge in self.bridges.get(room_id, {}).values():
+                bridge.stop()
+            if proc.poll() is None:
+                with suppress(ProcessLookupError):
+                    os.killpg(proc.pid, signal.SIGTERM)
+        deadline = time.monotonic() + SHUTDOWN_S
+        for room_id, proc in list(self.launches.items()):
+            with suppress(subprocess.TimeoutExpired):
+                proc.wait(max(0, deadline - time.monotonic()))
+            self._kill(room_id)
 
     def on_startup(self):
         """Games left running by a server that stopped can never end: mark them aborted, here and in Supabase."""

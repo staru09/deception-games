@@ -10,7 +10,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from .auth import COOKIE, User, current_user, own_origin, post_guard, read_session
 from .rooms import RoomError, view
-from .runner import PLAYABLE
+from .runner import MAFIA, PLAYABLE
 
 MAX_CLIENT_BYTES = 4096  # a client message over this is ignored unread
 LOBBY_POLL_S = 0.5  # ponytail: sockets poll the room in the lobby; push on change if many lobbies wait
@@ -92,7 +92,10 @@ async def start(room_id: str, request: Request, user: User = Depends(current_use
         raise RoomError(409, "this game can't be played with people yet")
     room = rooms.start(room_id, user)
     try:  # synchronous on the loop: no socket sees the room running before its hub exists
-        runner.start(room)
+        if room.game in MAFIA:  # waits for its launcher: off the loop (sockets show the lobby meanwhile)
+            await asyncio.to_thread(runner.start, room)
+        else:
+            runner.start(room)
     except Exception:
         rooms.finish(room.id, "cancelled")
         raise
@@ -146,7 +149,7 @@ def _retrieve(task):
 
 
 async def _listen(ws, runner, room_id, user):
-    """Answers go to the sender's own seat only; anything else is ignored."""
+    """Answers and Mafia chat lines go to the sender's own seat only; anything else is ignored."""
     while True:
         message = await ws.receive()
         if message["type"] == "websocket.disconnect":
@@ -159,8 +162,14 @@ async def _listen(ws, runner, room_id, user):
         except ValueError:
             continue
         hub, viewer = runner.hub(room_id), runner.viewer(room_id, user)
-        if isinstance(data, dict) and data.get("type") == "answer" and hub and viewer:
+        if not isinstance(data, dict):
+            continue
+        if data.get("type") == "answer" and hub and viewer:
             hub.channel(viewer).answer(data.get("id"), data.get("answer"))
+        elif data.get("type") == "say":  # Bridge.say refuses what isn't text, and caps it
+            bridge = runner.bridge(room_id, user)
+            ok = bool(bridge) and await asyncio.to_thread(bridge.say, data.get("text"))
+            await ws.send_json({"type": "said", "ok": ok})
 
 
 async def _stream(ws, state, room, user):

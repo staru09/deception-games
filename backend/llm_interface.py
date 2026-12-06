@@ -80,8 +80,9 @@ def eliminate(player):
     print(colored(ELIMINATED_MESSAGE, OPERATOR_COLOR))
 
 
-def get_vote_candidates(player, is_night, last_protected):
-    """Who this player may name: in the Daytime vote, or in its role's Nighttime choice."""
+def get_vote_candidates(game_dir, player, is_night, last_protected):
+    """Who this player may name: in the Daytime vote, or in its role's Nighttime choice.
+    Also used for a person's seat (mafia_person.py), so the game dir is an argument."""
     candidates = (game_dir / REMAINING_PLAYERS_FILE).read_text().splitlines()
     if is_night and player.is_mafia:  # the mafia eliminates a town player
         mafia_names = (game_dir / MAFIA_NAMES_FILE).read_text().splitlines()
@@ -100,7 +101,7 @@ def pick_voted_name(voting_message, candidate_vote_names):
 
 
 def get_vote_from_llm(player, message_history, is_night, last_protected=None):
-    candidate_vote_names = get_vote_candidates(player, is_night, last_protected)
+    candidate_vote_names = get_vote_candidates(game_dir, player, is_night, last_protected)
     task = NIGHT_VOTE_TASKS.get(player.special_role) if is_night else None
     voting_message = player.get_vote(message_history, candidate_vote_names, task)
     vote = pick_voted_name(voting_message, candidate_vote_names)
@@ -137,7 +138,7 @@ def add_message_to_game(player, message_history):
         print(colored(MODEL_CHOSE_TO_PASS_TURN_LOG, OPERATOR_COLOR))
 
 
-def get_last_protected(player):
+def get_last_protected(game_dir, player):
     """Whom the doctor protected last night (None for anyone else, or before the first night)."""
     notes_file = game_dir / PRIVATE_NOTES_FILE_FORMAT.format(player.name)
     if player.special_role != DOCTOR_ROLE or not notes_file.exists():
@@ -161,7 +162,7 @@ def main():
     num_read_lines_manager = num_read_lines_daytime = num_read_lines_nighttime = 0
     eliminated = False
     # only the doctor uses it; read from its notes, which hold it when a stopped game is resumed
-    last_protected = get_last_protected(player)
+    last_protected = get_last_protected(game_dir, player)
     while not is_game_over(game_dir):
         num_read_lines_manager += read_messages_from_file(
             message_history, PUBLIC_MANAGER_CHAT_FILE, num_read_lines_manager)

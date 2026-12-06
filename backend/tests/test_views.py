@@ -71,6 +71,11 @@ def test_mafia_misinformation_redaction():
     assert r({"type": "narration", "text": "x"}, "M") is None and r({"type": "resumed"}, None) is None
     assert mafia_view.player_config(config, "F")["you"]["role"] == "detective"
     assert mafia_view.player_config(config, "M")["you"]["allies"] == {}
+    assert mafia_view.player_config(config, "V")["you"]["role"] == "bystander"  # what the game tells that seat
+    for kind in ("message", "vote"):  # default deny: only a day event is public
+        for phase in (None, "dusk"):
+            e = {"type": kind, "name": "M", "voter": "M", "target": "V", "text": "x", **({"phase": phase} if phase else {})}
+            assert r(e, "V") is None and r(e, None) is None and r(e, "M") is None
 
 
 def test_player_config_has_no_secrets(tmp_path):
