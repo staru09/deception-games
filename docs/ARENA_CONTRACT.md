@@ -293,6 +293,10 @@ input, 403 not allowed, 404 no such room or invite, 409 wrong state, 429 too man
 | `POST /api/rooms/{id}/kick` | `{"seat_no"}` | `view` (host; that user can't rejoin) |
 | `POST /api/rooms/{id}/start` | | `view` (host; everyone seated ready; 409 for games not yet playable with people: Poker, Mafia) |
 | `POST /api/rooms/{id}/cancel` | | `view` (host or admin; 409 while the game runs: "only an admin can stop a running game") |
+| `GET /api/consent` | | `{"text"}`: `configurations/consent.md` |
+| `POST /api/consent` | | `{"consented": true}`: sets `consented_at` (profiles.json, Supabase `profiles`) |
+| `GET /api/rooms/{id}/survey` | | `{"questions", "players"}`: seated people of a `finished` room only (403 not seated, 409 not over or cancelled) |
+| `POST /api/rooms/{id}/survey` | `{"answers": {<question id>: ...}}` | `{"ok": true}` (400 bad answer, 409 already answered) |
 | `GET /api/admin/rooms` | | `[admin view]`: every room (admins only, 403 otherwise) |
 | `POST /api/admin/rooms/{id}/cancel` | | `admin view` (admins only): cancels a lobby, or stops a running game (below) |
 | `GET /api/admin/users` | | `[{id, email, name, is_admin, consented_at}]`: every account seen (admins only) |
@@ -304,6 +308,15 @@ input, 403 not allowed, 404 no such room or invite, 409 wrong state, 429 too man
 `lobby`, `running`, `finished` or `cancelled` (also a lobby left 30 minutes, or a game that
 aborted). A background task expires lobbies every 60 s. `admin view`: the admin's `view` plus
 `started_at` and `ended_at` (unix seconds or null).
+
+**Consent and survey** (`web/survey.py`). `POST /api/rooms`, `POST /api/join` and
+`POST /api/rooms/{id}/ready` answer 403 `{"error": "consent required"}` until the account has
+consented (`/api/me` shows `consented`; the lobby pages send a new account to `/play/consent.html`).
+The survey is the Mafia study's "which players were AI?": `configurations/survey.json` lists the
+questions (`players`: a multi-select of the other in-game names, `text`: up to 2000 characters); an
+answer may skip any. One answer per account per room, appended to `<data_dir>/surveys/<room>.jsonl`
+(`{room_id, user_id, answers, created_at}`) and to Supabase `survey_answers`. It never shows seat
+types, models or accounts; the player pages link to it when `over` arrives, for seated players only.
 
 **An admin's stop.** The room becomes `cancelled` at once. Senate and Poker: the game's hub holds a
 stop event of its own, given to every seat the runner makes (agents, person-seat channels, takeover

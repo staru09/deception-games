@@ -12,6 +12,7 @@ from .auth import COOKIE, User, current_user, own_origin, post_guard, read_sessi
 from .profiles import Profiles
 from .rooms import RoomError, view
 from .runner import MAFIA, PLAYABLE
+from .survey import consented
 
 MAX_CLIENT_BYTES = 4096  # a client message over this is ignored unread
 LOBBY_POLL_S = 0.5  # ponytail: sockets poll the room in the lobby; push on change if many lobbies wait
@@ -42,7 +43,7 @@ async def list_rooms(request: Request, user: User = Depends(current_user)):
 
 
 @router.post("/api/rooms", dependencies=guard)
-async def create(request: Request, user: User = Depends(current_user)):
+async def create(request: Request, user: User = Depends(consented)):
     room = request.app.state.rooms.create((await _body(request)).get("game"), user)
     return _view(request, room, user)
 
@@ -65,12 +66,12 @@ async def settings(room_id: str, request: Request, user: User = Depends(current_
 
 
 @router.post("/api/join", dependencies=guard)
-async def join(request: Request, user: User = Depends(current_user)):
+async def join(request: Request, user: User = Depends(consented)):
     return {"room": request.app.state.rooms.join((await _body(request)).get("invite"), user).id}
 
 
 @router.post("/api/rooms/{room_id}/ready", dependencies=guard)
-async def ready(room_id: str, request: Request, user: User = Depends(current_user)):
+async def ready(room_id: str, request: Request, user: User = Depends(consented)):
     room = request.app.state.rooms.set_ready(room_id, user, bool((await _body(request)).get("ready")))
     return _view(request, room, user)
 

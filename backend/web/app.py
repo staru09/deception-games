@@ -16,6 +16,7 @@ from .rooms import RoomError, Rooms
 from .rooms_api import router as rooms_router
 from .runner import Runner
 from .settings import Settings
+from .survey import router as survey_router
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 LOOPBACK_NAMES = {"127.0.0.1", "localhost", "::1"}
@@ -92,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(admin_router)
     app.include_router(rooms_router)
+    app.include_router(survey_router)
 
     @app.get("/{path:path}")
     async def site(path: str, request: Request):

@@ -116,6 +116,7 @@ node ../frontend/senate/engine.check.mjs senate_games && node ../frontend/poker/
 
 People can sign in with Google, open a room, and play Mafia, Senate or Poker with agents or each other. Seats are hidden: nobody sees who is a person and who is a model.
 
+- A new account agrees to `backend/configurations/consent.md` (placeholder text, replace it) before it can host or join a room. After a game, each person is asked which players they think were AI (`configurations/survey.json`); answers go to `<data_dir>/surveys/` and Supabase.
 - Locally, run `ARENA_DEV_AUTH=1 python server.py` from `backend/` for a dev login with no accounts.
 - In public, follow [docs/DEPLOY.md](docs/DEPLOY.md): Supabase, Google, Caddy and systemd. Variable names are in `backend/.env.example`.
 

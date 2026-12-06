@@ -43,6 +43,7 @@ async function page() {
   const user = await me();
   const here = location.pathname + location.search;
   if (!user) { location.replace('/auth/signin.html?next=' + encodeURIComponent(here)); return; }
+  if (!user.consented) { location.replace('/play/consent.html?next=' + encodeURIComponent(here)); return; }
   topbar($('top'), user);
   await (document.body.dataset.page === 'room' ? roomPage(user) : listPage());
 }

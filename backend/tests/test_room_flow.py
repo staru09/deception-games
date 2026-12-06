@@ -18,9 +18,11 @@ H = {"X-Arena": "1", "Origin": ORIGIN, "Content-Type": "application/json"}
 BANNED = ("person", "mock", "agent", "ana@", "ben@", "dev-ana", "dev-ben")
 
 
-def login(client, name):
-    """A Cookie header for a dev user; the client's own cookie jar stays empty."""
+def login(client, name, consent=True):
+    """A Cookie header for a dev user (who has consented, unless told not); the client's own cookie jar stays empty."""
     assert client.post("/api/dev-login", json={"name": name}, headers=H).status_code == 200
+    if consent:
+        assert client.post("/api/consent", json={}, headers=H).status_code == 200
     token = client.cookies.get("arena_session")
     client.cookies.clear()
     return {"Cookie": f"arena_session={token}"}

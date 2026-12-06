@@ -1,6 +1,8 @@
 // A Mafia player's controls: the "You" card (role, allies, and what your nights told you), the open vote
 // with one button per name and a countdown, and the chat box. game = loadRoom()'s result
 // (../../common/replay.js). All text from the server goes in through textContent.
+import { surveyLink } from '../survey.js';
+
 import { initialState, apply } from '../../mafia/state.js';
 
 const CHAT_CHARS = 300;   // the server keeps this much of a line
@@ -170,4 +172,5 @@ export function mountControls(el, game) {
   feed.onRequest(show);
   feed.onRequestDone((id) => { if (current?.id === id) idle('Waiting for the next vote…'); });
   feed.onOver(() => { over = true; refresh(); idle('The game is over: every role is shown.'); });
+  feed.onOver(() => ask.append(surveyLink(new URLSearchParams(location.search).get('room'))));
 }

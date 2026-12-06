@@ -1,6 +1,8 @@
 // A Poker player's controls: Fold, Check or Call, All-in, a bet/raise slider with half-pot and pot shortcuts,
 // optional table talk, and a countdown to the deadline. game = loadRoom()'s result (../../common/replay.js).
 // All text from the server goes in through textContent.
+import { surveyLink } from '../survey.js';
+
 
 const TALK_CHARS = 200;
 
@@ -127,4 +129,5 @@ export function mountControls(el, game) {
   feed.onRequest(show);
   feed.onRequestDone((id) => { if (current?.id === id) idle('Waiting for the others…'); });
   feed.onOver(() => idle('The game is over.'));
+  feed.onOver(() => feed.you != null && ask.append(surveyLink(new URLSearchParams(location.search).get('room'))));
 }

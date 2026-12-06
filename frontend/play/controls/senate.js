@@ -2,6 +2,8 @@
 // a question with one button per option (choice) or a speech box with Send and "Stay silent" (say),
 // with a countdown to its deadline. game = loadRoom()'s result (../../common/replay.js).
 // All text from the server goes in through textContent.
+import { surveyLink } from '../survey.js';
+
 
 const MESSAGE_CHARS = 600;   // the server keeps this much of a speech
 const TIMER = { choice: 'senate_choice_s', say: 'senate_say_s' };
@@ -117,4 +119,5 @@ export function mountControls(el, game) {
   feed.onRequest(show);
   feed.onRequestDone((id) => { if (current?.id === id) idle('Waiting for the others…'); });
   feed.onOver(() => idle('The game is over: every role is shown. God view shows every secret.'));
+  feed.onOver(() => ask.append(surveyLink(new URLSearchParams(location.search).get('room'))));
 }
