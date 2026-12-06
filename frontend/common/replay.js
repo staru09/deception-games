@@ -282,6 +282,7 @@ export async function startReplay({ game, controls, init, apply, render, godLabe
   if (feed) {
     live = true;
     feed.onEvent((ev) => { if (live) { events.push(ev); draw(); } });
+    feed.onRequest(() => { if (live) goLive(); });   // a decision needs the present on screen, not a moment behind
     feed.onOver((m) => {
       events.splice(0, events.length, ...m.events);   // the whole game, every secret included
       config = m.config;

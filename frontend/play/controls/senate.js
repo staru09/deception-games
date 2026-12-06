@@ -27,6 +27,15 @@ export function mountControls(el, game) {
   const me = game.config.you;
   el.classList.add('play');
   el.hidden = false;
+  feed.onRefused((status) => {   // after the start: the socket gives up
+    const session = status === 401;
+    const link = h('a', null, session ? 'Sign in again' : 'Back to your tables');
+    link.href = session ? '/auth/signin.html?next=' + encodeURIComponent(location.pathname + location.search) : '/play/';
+    const box = h('div', 'ask on', h('p', 'question', session ? 'Your session ended.' : 'This table is gone: the server may have restarted.'),
+      h('p', null, link, session ? ' to get back to the table.' : '.'));
+    const old = el.querySelector('.ask');
+    if (old) old.replaceWith(box); else el.append(box);
+  });
 
   if (!me) {
     el.replaceChildren(h('div', 'you-card', h('b', null, 'You are watching'), h('p', null, 'Only what the whole Senate sees is shown until the game ends.')));
@@ -44,8 +53,10 @@ export function mountControls(el, game) {
     h('div', 'ask', h('p', 'wait', 'Waiting for the others…')));
   const ask = el.querySelector('.ask');
 
-  let current = null, endAt = 0, tick = null;
+  let current = null, endAt = 0, tick = null, draft = null;
   const idle = (text) => {
+    const box = ask.querySelector('textarea');
+    if (current && box) draft = { id: current.id, text: box.value };   // the same request may come back
     current = null;
     clearInterval(tick);
     ask.classList.remove('on');
@@ -54,11 +65,11 @@ export function mountControls(el, game) {
   const send = (value) => {
     if (!current) return;
     const ok = feed.answer(current.id, value);
-    idle(ok ? 'Sent. Waiting for the others…' : 'Offline: reconnecting, then you can answer again.');
+    idle(ok ? 'Sent. Waiting for the others…' : 'Offline: reconnecting. Your move comes back once the connection does.');
   };
 
   function show(req) {
-    if (current?.id === req.id) return;   // sent again after a reconnect: keep what is typed
+    if (current?.id === req.id) return;
     const limit = Number(settings[TIMER[req.kind]]) || 60;
     const left = Math.min(Math.max(req.deadline - (Date.now() / 1000 + skew), 0), limit);
     if (left <= 0) return;   // already closed
@@ -81,6 +92,7 @@ export function mountControls(el, game) {
       box.rows = 3;
       box.placeholder = 'Say something to the Senate…';
       box.setAttribute('aria-label', 'Your speech');
+      if (draft?.id === req.id) box.value = draft.text;   // back after a reconnect: keep what was typed
       const go = h('button', 'pill send', 'Send');
       go.type = 'button';
       go.onclick = () => send(box.value.trim());
