@@ -8,7 +8,8 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
 from starlette.websockets import WebSocketDisconnect
 
-from .auth import COOKIE, User, current_user, own_origin, post_guard, read_session
+from .auth import COOKIE, User, current_user, own_origin, post_guard, read_session, require_admin
+from .profiles import Profiles
 from .rooms import RoomError, view
 from .runner import MAFIA, PLAYABLE
 
@@ -99,15 +100,47 @@ async def start(room_id: str, request: Request, user: User = Depends(current_use
     except Exception:
         rooms.finish(room.id, "cancelled")
         raise
+    if room.status == "cancelled":  # an admin stopped it while its Mafia launcher started
+        await asyncio.to_thread(runner.cancel, room.id)
     return _view(request, room, user)
 
 
 @router.post("/api/rooms/{room_id}/cancel", dependencies=guard)
 async def cancel(room_id: str, request: Request, user: User = Depends(current_user)):
     rooms = request.app.state.rooms
-    if rooms.get(room_id).status == "running":  # needs a per-game stop (task 16); the global STOP ends every game
-        raise RoomError(409, "a running game can't be stopped yet")
+    if rooms.get(room_id).status == "running":
+        raise RoomError(409, "only an admin can stop a running game")
     return _view(request, rooms.cancel(room_id, user), user)
+
+
+# ---- the admin's rooms and users: full views, seat kinds included (an admin-only exception to their secrecy)
+
+def _admin_view(room, admin):
+    return {**view(room, admin), "started_at": room.started_at, "ended_at": room.ended_at}
+
+
+@router.get("/api/admin/rooms")
+async def admin_rooms(request: Request, admin: User = Depends(require_admin)):
+    rooms = request.app.state.rooms
+    with rooms.lock:
+        return [_admin_view(r, admin) for r in rooms.rooms.values()]
+
+
+@router.post("/api/admin/rooms/{room_id}/cancel", dependencies=guard)
+async def admin_cancel(room_id: str, request: Request, admin: User = Depends(require_admin)):
+    rooms = request.app.state.rooms
+    with rooms.lock:  # the game thread may end the room meanwhile
+        running = rooms.get(room_id).status == "running"
+        room = rooms.cancel(room_id, admin)
+    if running:  # the room is cancelled first: the game's end leaves it so
+        await asyncio.to_thread(request.app.state.runner.cancel, room_id)
+    with rooms.lock:
+        return _admin_view(room, admin)
+
+
+@router.get("/api/admin/users", dependencies=[Depends(require_admin)])
+def admin_users(request: Request):
+    return Profiles(request.app.state.settings).all()
 
 
 # ---- the room socket
@@ -131,6 +164,8 @@ async def room_socket(ws: WebSocket, room_id: str):
     if reason:  # accepted first, so a browser sees 1008 and the reason (a refused handshake reads as 1006); nothing is sent
         await ws.close(code=1008, reason=reason)
         return
+    if ws.query_params.get("watch") == "1":  # a spectator, whoever signed in: the public view and stream, no seat
+        user = None
     tasks = [asyncio.create_task(_listen(ws, state.runner, room_id, user)),
              asyncio.create_task(_stream(ws, state, room, user))]
     for task in tasks:

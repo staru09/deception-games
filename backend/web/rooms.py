@@ -49,6 +49,8 @@ class Room:
     seats: list[Seat]
     settings: dict
     created_at: float
+    started_at: float | None = None
+    ended_at: float | None = None
     kicked: set[str] = field(default_factory=set)
 
 
@@ -91,6 +93,9 @@ class Rooms:
         if room.status != "lobby":
             raise RoomError(409, "the room has started")
         return room
+
+    def _end(self, room: Room, status: str):
+        room.status, room.ended_at = status, self.clock()
 
     def _in_lobby(self, room: Room):
         if room.status != "lobby":
@@ -210,7 +215,7 @@ class Rooms:
             room = self.get(room_id)
             self._in_lobby(room)
             if room.host_id == user.id:
-                room.status = "cancelled"  # the host leaving closes the room
+                self._end(room, "cancelled")  # the host leaving closes the room
                 return room
             for s in room.seats:
                 if s.user_id == user.id:
@@ -255,7 +260,7 @@ class Rooms:
             for s in room.seats:
                 if not s.role and pool:
                     s.role = pool.pop()
-            room.status = "running"
+            room.status, room.started_at = "running", self.clock()
             return room
 
     def finish(self, room_id: str, status: str):
@@ -264,7 +269,7 @@ class Rooms:
                 raise ValueError(status)
             room = self.get(room_id)
             if room.status == "running":  # a cancelled room stays cancelled
-                room.status = status
+                self._end(room, status)
 
     def cancel(self, room_id: str, user: User) -> Room:
         with self.lock:
@@ -272,14 +277,14 @@ class Rooms:
             if room.host_id != user.id and not user.is_admin:
                 raise RoomError(403, "only the host can do that")
             if room.status in ("lobby", "running"):
-                room.status = "cancelled"
+                self._end(room, "cancelled")
             return room
 
     def expire(self) -> list[Room]:
         with self.lock:
             old = [r for r in self.rooms.values() if r.status == "lobby" and self.clock() - r.created_at > EXPIRE_AFTER]
             for r in old:
-                r.status = "cancelled"
+                self._end(r, "cancelled")
             return old
 
     def for_user(self, user: User) -> list[Room]:

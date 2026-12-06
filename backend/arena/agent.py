@@ -19,18 +19,23 @@ class Stopped(Exception):
     pass
 
 
+class StopGame(Stopped):
+    """One game was stopped (an admin cancelled its room): a Stopped, so every `except Stopped` ends that game alike."""
+
+
 class Agent:
 
     is_person = False
 
-    def __init__(self, name, llm_config, game_dir, pace=False):
+    def __init__(self, name, llm_config, game_dir, pace=False, stop=None):
         self.name = name
+        self.stop = stop or threading.Event()  # this game's own stop (a room's); never set when not given
         self.pace = pace and os.environ.get("ARENA_AGENT_PACE") != "0"
         self.model = llm_config[MODEL_NAME_KEY]
         # 0 by default so selfchecks run instantly; a table can slow mocks down to watch them live
         self.mock_latency = llm_config.get(MOCK_LATENCY_KEY, 0)
         self.logger = Logger(name, game_dir)  # <Name>_log.txt and <Name>_reasoning.jsonl, as in Mafia
-        self.llm = None if self.is_mock else OpenRouterLLM(self.logger, STOP.is_set, **llm_config)
+        self.llm = None if self.is_mock else OpenRouterLLM(self.logger, self._is_stopped, **llm_config)
 
     @property
     def is_mock(self):
@@ -39,8 +44,7 @@ class Agent:
     def ask(self, system, prompt, kind, mock):
         """The model's answer. `mock` is a no-argument function giving what a mock seat answers
         (the game knows its legal moves); it is never called for a real model."""
-        if STOP.is_set():
-            raise Stopped("the launcher was stopped")
+        self._check()
         started = time.monotonic()
         output = self._answer(system, prompt, kind, mock)
         if self.pace:
@@ -54,13 +58,28 @@ class Agent:
         said = re.search(r"<say>(.*?)</say>", output, re.S)
         text = said[1] if said else output if kind in MESSAGE_KINDS else ""
         wait += min(15, len(text.strip()) / 8)
-        if STOP.wait(wait):
+        self._wait(wait)
+
+    def _is_stopped(self):
+        return STOP.is_set() or self.stop.is_set()
+
+    def _check(self):
+        if STOP.is_set():
             raise Stopped("the launcher was stopped")
+        if self.stop.is_set():
+            raise StopGame("this game was stopped")
+
+    def _wait(self, seconds):
+        """Sleeps, raising Stopped or StopGame as soon as either stop is set."""
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            self._check()
+            self.stop.wait(min(left, 0.1))  # short slices: two events can't be waited on at once
+        self._check()
 
     def _answer(self, system, prompt, kind, mock):
         if self.llm is None:
-            if STOP.wait(self.mock_latency):
-                raise Stopped("the launcher was stopped")
+            self._wait(self.mock_latency)
             output = mock()
             self.logger.log_call(kind, output, f"[mock] no model was called for this {kind}")
             return output

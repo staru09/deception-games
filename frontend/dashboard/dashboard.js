@@ -320,6 +320,7 @@ for (const el of document.querySelectorAll('[data-scroll]')) {   // the hero and
 document.body.dataset.route = 'home';
 const me = await get('/api/me').catch(() => null);   // 401 when signed out
 isAdmin = !!me?.is_admin;
+$('admin').hidden = !isAdmin;   // rooms, accounts and the stop for a room's game
 $('signin').hidden = false;
 if (me) {
   $('signin').textContent = `${me.name} · My tables`; $('signin').href = '/play/'; $('signin').classList.add('account');

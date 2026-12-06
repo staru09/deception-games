@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Admin · Deception Arena</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../common/arena.css">
+<link rel="stylesheet" href="../dashboard/dashboard.css">
+<link rel="stylesheet" href="../play/lobby.css">
+<style>
+  .admin-room { display: grid; gap: 10px; padding: 14px 16px; border: 3px solid var(--ink); border-radius: 14px; color: var(--ink); box-shadow: 0 4px 0 var(--ink); }
+  .admin-room.green { background: #d6efc9; } .admin-room.blue { background: #cfe2f8; } .admin-room.red { background: #f8d4cf; } .admin-room.yellow { background: #fdeab4; }
+  .admin-room.ended { opacity: 0.7; }
+  .admin-room .between { flex-wrap: wrap; }
+  .admin-room b { font: 400 20px var(--head); }
+  .admin-room .times { font-size: 13px; font-weight: 700; }
+  .admin-seats { display: flex; flex-wrap: wrap; gap: 6px; }
+  .admin-seats span, .tag { padding: 2px 10px; border: 2px solid var(--ink); border-radius: 999px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 800; overflow-wrap: anywhere; }
+  .admin-seats .person { background: var(--yellow); }
+  .tag.running { background: var(--green); color: #fff; } .tag.lobby { background: var(--yellow); } .tag.cancelled { background: var(--red); color: #fff; }
+  .admin-room .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .admin-room .btns .pill { padding: 6px 16px; font-size: 15px; }
+  .users { display: grid; gap: 8px; }
+  .user-card { display: grid; gap: 2px; padding: 10px 14px; border: 3px solid var(--ink); border-radius: 14px; background: var(--panel-solid); color: var(--text); }
+  .user-card b { overflow-wrap: anywhere; }
+  .user-card span { overflow-wrap: anywhere; }
+</style>
+</head>
+<body class="page">
+<header id="top"></header>
+<main class="wide">
+  <h1>Admin</h1>
+  <p class="status" id="status" role="status"></p>
+  <section class="glass card-in" id="rooms-box" hidden>
+    <div class="between"><h2>Rooms</h2><span class="muted small" id="updated"></span></div>
+    <div class="rooms" id="rooms"></div>
+    <p class="muted" id="no-rooms" hidden>No rooms since the server started.</p>
+  </section>
+  <section class="glass card-in" id="users-box" hidden>
+    <h2>Accounts</h2>
+    <div class="users" id="users"></div>
+  </section>
+</main>
+<script type="module" src="admin.js"></script>
+</body>
+</html>

@@ -93,9 +93,13 @@ class Runner:
 
         hub = GameHub(game, config, self.loop)
         timeouts = {"choice": s["senate_choice_s"], "say": s["senate_say_s"], "action": s["poker_action_s"]}
-        seats = {name: PersonSeat(name, hub.channel(name).ask, timeouts, self._takeover(room, seat, name, game_dir),
-                                  Logger(name, game_dir))
-                 for name, seat in seat_of.items() if seat.kind == PERSON}
+        # every seat made here, the agents too: all of them stop with this game alone (hub.stop)
+        seats = {p["name"]: PersonSeat(p["name"], hub.channel(p["name"]).ask, timeouts,
+                                       self._takeover(room, seat_of[p["name"]], p["name"], game_dir, hub.stop),
+                                       Logger(p["name"], game_dir))
+                 if seat_of[p["name"]].kind == PERSON else
+                 Agent(p["name"], p["llm_config"], game_dir, pace=config["pace"], stop=hub.stop)
+                 for p in config["players"]}
         record = event_sink(record_id)
 
         def sink(event):  # neither may block: the hub posts to the loop, records queue for a thread
@@ -113,7 +117,7 @@ class Runner:
             finally:  # each step runs even if one before it fails: players must always get "over"
                 status = "cancelled" if winner == run.ABORTED else "finished"
                 for step in (lambda: run.finish_game(root, game_id, winner),
-                             lambda: end_game(record_id, winner, None, game_dir),
+                             lambda: end_game(record_id, winner, "admin_cancel" if hub.stop.is_set() else None, game_dir),
                              lambda: records().upsert("rooms", {"id": room.id, "status": status, "ended_at": _now()}, "id"),
                              lambda: self.rooms.finish(room.id, status),  # before "over": a player who reads it sees the room ended
                              lambda: hub.end(winner)):
@@ -140,11 +144,11 @@ class Runner:
     def _record_takeover(self, room, seat):  # admin-only record: the seat is an agent from here on
         records().upsert("seats", {"room_id": room.id, "seat_no": seat.seat_no, "taken_over": True}, "room_id,seat_no")
 
-    def _takeover(self, room, seat, name, game_dir):
+    def _takeover(self, room, seat, name, game_dir, stop):
         def takeover():
             self._record_takeover(room, seat)
             return Agent(name, llm_config_for({"model": room.settings["default_model"]}, {}), game_dir,
-                         pace=self.settings.agent_pace)
+                         pace=self.settings.agent_pace, stop=stop)
         return takeover
 
     # ---- Mafia: a launcher subprocess, bridges for the people, and a thread that tails events.jsonl
@@ -265,6 +269,24 @@ class Runner:
         with suppress(subprocess.TimeoutExpired):  # it records the game, then exits by itself
             proc.wait(LAUNCHER_EXIT_S)
         self._kill(room.id)
+
+    def cancel(self, room_id):
+        """An admin's stop for one running game; the others go on. Senate and Poker: the game's agents and
+        person seats raise StopGame at their next call or wait, and the game thread records it aborted.
+        Mafia: as shutdown() does for one launcher. Blocks up to SHUTDOWN_S: call it off the event loop."""
+        if hub := self.hubs.get(room_id):
+            hub.stop.set()
+        proc = self.launches.get(room_id)
+        if not proc:
+            return
+        for bridge in self.bridges.get(room_id, {}).values():
+            bridge.stop()
+        if proc.poll() is None:  # SIGTERM first: the launcher marks its game aborted
+            with suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGTERM)
+        with suppress(subprocess.TimeoutExpired):
+            proc.wait(SHUTDOWN_S)
+        self._kill(room_id)
 
     def _kill(self, room_id):
         """Kills the room's launcher with its process group, and the agents that took seats."""

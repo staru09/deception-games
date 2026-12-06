@@ -3,7 +3,7 @@ import threading
 import time
 import uuid
 
-from arena.agent import STOP, Stopped
+from arena.agent import STOP, StopGame, Stopped
 
 TIMEOUTS_BEFORE_TAKEOVER = 3
 
@@ -12,11 +12,12 @@ class Channel:
     """The in-process side of `ask_person`: the game thread blocks in ask(), the hub reads open()
     and calls answer()."""
 
-    def __init__(self, on_change=None):
+    def __init__(self, on_change=None, stop=None):
         self._cond = threading.Condition()
         self._open = None  # {"id", "kind", "payload", "deadline"} while a request waits
         self._answer = None
         self._on_change = on_change or (lambda: None)  # called (lock held, must not block) when a request opens or closes
+        self._stop = stop or threading.Event()  # this game's own stop (a room's): ask() raises StopGame
 
     def ask(self, kind, payload, timeout_s):
         deadline = time.time() + timeout_s
@@ -30,6 +31,8 @@ class Channel:
                 while self._answer is None and (left := end - time.monotonic()) > 0:
                     if STOP.is_set():
                         raise Stopped("the launcher was stopped")
+                    if self._stop.is_set():
+                        raise StopGame("this game was stopped")
                     self._cond.wait(min(left, 0.1))  # short slices: a stop must not wait out the timeout
                 answer = self._answer
             finally:

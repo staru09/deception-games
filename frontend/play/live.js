@@ -1,6 +1,7 @@
 // The room socket of a running game (docs/ARENA_CONTRACT.md §8), for the player pages.
 //
 //   const live = await connectRoom(roomId);   // resolves on the first "start"
+//   connectRoom(roomId, { watch: true })       // as a spectator, even when seated: public events only
 //   live.config, live.you                      // player_config, your in-game name (null: watching)
 //   live.onEvent(cb) onRequest(cb) onRequestDone(cb) onOver(cb)   // what came before is handed over too
 //   live.onRefused(cb)                         // after the start: refused, cb(reason); no more retries
@@ -17,8 +18,9 @@
 const BACKOFF = [1, 2, 4, 8, 15];
 
 export function connectRoom(roomId, {
+  watch = false,
   WebSocket: WS = globalThis.WebSocket,
-  url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/rooms/${encodeURIComponent(roomId)}`,
+  url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/rooms/${encodeURIComponent(roomId)}${watch ? '?watch=1' : ''}`,
   wait = (s, fn) => setTimeout(fn, s * 1000),
 } = {}) {
   const events = [];

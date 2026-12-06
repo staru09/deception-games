@@ -292,14 +292,26 @@ input, 403 not allowed, 404 no such room or invite, 409 wrong state, 429 too man
 | `POST /api/rooms/{id}/leave` | | `view` (the host leaving cancels the room) |
 | `POST /api/rooms/{id}/kick` | `{"seat_no"}` | `view` (host; that user can't rejoin) |
 | `POST /api/rooms/{id}/start` | | `view` (host; everyone seated ready; 409 for games not yet playable with people: Poker, Mafia) |
-| `POST /api/rooms/{id}/cancel` | | `view` (host or admin; 409 while the game runs) |
+| `POST /api/rooms/{id}/cancel` | | `view` (host or admin; 409 while the game runs: "only an admin can stop a running game") |
+| `GET /api/admin/rooms` | | `[admin view]`: every room (admins only, 403 otherwise) |
+| `POST /api/admin/rooms/{id}/cancel` | | `admin view` (admins only): cancels a lobby, or stops a running game (below) |
+| `GET /api/admin/users` | | `[{id, email, name, is_admin, consented_at}]`: every account seen (admins only) |
 
 `view`: admins, and the host while the room is in the lobby, get `{id, game, status, invite, seats:
 [{seat_no, kind, model, user_id, user_name, ready, role (admins only)}], settings, created_at, you:
 {seat_no, ready} | null, seats_total}`. Everyone else gets `{id, game, status, seats_total, you:
 {ready} | null, settings (no default_model)}`: nothing about who or what fills the seats. `status`:
 `lobby`, `running`, `finished` or `cancelled` (also a lobby left 30 minutes, or a game that
-aborted). A background task expires lobbies every 60 s.
+aborted). A background task expires lobbies every 60 s. `admin view`: the admin's `view` plus
+`started_at` and `ended_at` (unix seconds or null).
+
+**An admin's stop.** The room becomes `cancelled` at once. Senate and Poker: the game's hub holds a
+stop event of its own, given to every seat the runner makes (agents, person-seat channels, takeover
+agents); at their next call or wait they raise `StopGame` (a subclass of `Stopped`, so every `except
+Stopped` treats it alike), the game ends `"aborted"` (its `games` row with reason `admin_cancel`)
+and players get `over`. Other games are not touched: the process-wide `STOP` stays unset. Mafia:
+the bridges stop, the launcher's process group gets SIGTERM (it marks its game aborted) and is killed
+after 3 s.
 
 **Starting.** The table is the room's seats in order (`"model": "person"` for people, the dealt
 `role`), `shuffle_roles: false`, `discussion_rounds`; Poker adds `hands`, `"duplicate": false`,
@@ -317,7 +329,8 @@ index entry. Supabase gets the `games` row (`kind: "mixed"`, `room_id`), the `ro
 with a `Host` outside the allowed names or an `Origin` other than the server's own (`"origin"`), or
 for an unknown room (`"room"`): accepted, then closed at once with code 1008 and that reason, nothing
 sent (a handshake refused before accepting reaches a browser as a bare 1006). A seated player's viewer is their in-game name; anyone else signed in
-is a spectator. Server messages:
+is a spectator, as is anyone who connects to `/ws/rooms/{id}?watch=1` (the pages' `?room=<id>&watch=1`):
+the public room `view`, viewer `None`, no requests, no chat. Server messages:
 
 - `{"type": "room", "room": view}`: on connecting and on every lobby change (polled, ≤ 0.5 s late).
   The server closes the socket (code 1000) when the lobby is cancelled.

@@ -83,15 +83,18 @@ async function roomPage(user) {
   const send = guarded(async (path, method, body) => render(await api(`/api/rooms/${id}${path}`, { method, body })));
 
   function render(view) {
-    if (view.status === 'running') { location.href = roomHref(view); return; }
+    if (view.status === 'running' && view.you) { location.href = roomHref(view); return; }   // a player: to the table
     const key = JSON.stringify(view);
     if (key === shown) return;
     shown = key;
     const g = GAMES[view.game] ?? { title: view.game, color: 'blue' };
     $('title').textContent = `${g.title} table`;
-    $('summary').textContent = view.status === 'lobby' ? seatSummary(view) : `This room is ${view.status}.`;
-    const lobby = view.status === 'lobby';
-    $('table').replaceChildren(...(view.seats ? hostSeats(view, g) : [h('p', { class: 'muted' }, 'The host is setting up the table.')]));
+    const lobby = view.status === 'lobby', running = view.status === 'running';
+    $('summary').textContent = lobby ? seatSummary(view) : running ? 'The game is under way.' : `This room is ${view.status}.`;
+    $('table').replaceChildren(...(lobby && view.seats ? hostSeats(view, g)
+      : [h('p', { class: 'muted' }, running ? 'Watch it live: you see what every player sees.' : lobby ? 'The host is setting up the table.' : 'The table is closed.')]));
+    $('watch').hidden = !running;   // signed-in users only: this page sends everyone else to sign in
+    $('watch').href = `/${view.game}/?room=${encodeURIComponent(id)}&watch=1`;
     $('host').hidden = !(lobby && view.seats);
     if (lobby && view.seats) hostPanel(view);
     $('ready').hidden = !(lobby && view.you);
@@ -103,7 +106,7 @@ async function roomPage(user) {
     $('start').onclick = () => send('/start', 'POST', {});
     $('leave').hidden = !(lobby && view.you);
     $('leave').onclick = guarded(async () => { await api(`/api/rooms/${id}/leave`, { method: 'POST', body: {} }); location.href = '/play/'; });
-    if (!lobby) say(view.status === 'cancelled' ? 'This room was cancelled.' : 'This game has finished.');
+    if (!lobby && !running) say(view.status === 'cancelled' ? 'This room was cancelled.' : 'This game has finished.');
   }
 
   function hostSeats(view, g) {
@@ -151,7 +154,9 @@ async function roomPage(user) {
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/rooms/${id}`);
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
-      if (m.type === 'room') render(m.room); else location.href = `/${JSON.parse(shown || '{}').game ?? 'senate'}/?room=${id}`;   // the game's own stream began
+      if (m.type === 'room') { render(m.room); return; }
+      ws.onclose = null; ws.close();   // the game's own stream began: a player goes to the table, anyone else may watch
+      api(`/api/rooms/${id}`).then(render, (err) => say(err.message, true));
     };
     ws.onclose = (e) => {   // 1008: no session, no room or a bad origin; retrying can't help
       const over = shown && JSON.parse(shown).status !== 'lobby';

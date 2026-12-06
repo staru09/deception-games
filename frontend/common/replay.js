@@ -63,7 +63,7 @@ export async function loadGame() {
   return { id: String(id), base, config, index };
 }
 
-// ?room=<id>. skew: the server's clock minus ours, in seconds (from the Date header; ±1 s), for deadlines.
+// ?room=<id>, and &watch=1 to watch it as a spectator. skew: the server's clock minus ours, in seconds (from the Date header; ±1 s), for deadlines.
 export async function loadRoom() {
   const id = q.get('room');
   const res = await fetch(`/api/rooms/${encodeURIComponent(id)}`, { cache: 'no-store' }).catch(() => null);
@@ -77,7 +77,7 @@ export async function loadRoom() {
   const date = Date.parse(res.headers.get('date'));
   const skew = Number.isFinite(date) ? (date + 500 - Date.now()) / 1000 : 0;   // the header drops the milliseconds
   try {
-    const feed = await connectRoom(id);
+    const feed = await connectRoom(id, { watch: q.get('watch') === '1' });
     return { id, config: feed.config, live: true, feed, settings: view.settings ?? {}, skew };
   } catch (e) {
     return { empty: 'refused', id, message: e.message };   // a cancelled lobby, or the socket refused us

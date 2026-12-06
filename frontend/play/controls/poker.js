@@ -41,7 +41,7 @@ export function mountControls(el, game) {
     if (old) old.replaceWith(box); else el.append(box);
   });
 
-  el.replaceChildren(h('div', 'ask', h('p', 'wait', 'Waiting for the cards…')));
+  el.replaceChildren(h('div', 'ask', h('p', 'wait', feed.you == null ? 'You are watching: only what the table sees is shown.' : 'Waiting for the cards…')));
   const ask = el.querySelector('.ask');
 
   let pot = 0, current = null, endAt = 0, tick = null, draft = null;

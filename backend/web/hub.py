@@ -1,6 +1,7 @@
 """One running room game's live stream: every event, filtered per viewer, and each person's open request.
 The game thread calls publish/end and the channels; all hub state lives on the event loop."""
 import asyncio
+import threading
 
 from arena.person import Channel
 
@@ -17,6 +18,7 @@ class GameHub:
         self.requests = {}  # in-game name -> the open request its subscribers were last sent
         self.over = False
         self.over_message = None
+        self.stop = threading.Event()  # an admin's stop for this game alone: its agents and channels raise StopGame
 
     # ---- from the game thread
     def _call(self, fn, *args):
@@ -33,7 +35,7 @@ class GameHub:
 
     def channel(self, name) -> Channel:
         if name not in self.channels:
-            self.channels[name] = Channel(on_change=lambda: self._call(self._sync, name))
+            self.channels[name] = Channel(on_change=lambda: self._call(self._sync, name), stop=self.stop)
         return self.channels[name]
 
     # ---- on the loop
