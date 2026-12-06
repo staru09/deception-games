@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play · Deception Arena</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../common/arena.css">
+<link rel="stylesheet" href="../dashboard/dashboard.css">
+<link rel="stylesheet" href="lobby.css">
+</head>
+<body class="page" data-page="room">
+<header id="top"></header>
+<main class="wide">
+  <h1 id="title">Table</h1>
+  <p class="summary" id="summary" role="status"></p>
+  <div class="lobby-grid">
+    <section class="glass card-in">
+      <h2>Seats</h2>
+      <div class="table" id="table"></div>
+    </section>
+    <aside class="stack" id="host" hidden>
+      <section class="glass card-in">
+        <h2>Invite</h2>
+        <div class="invite"><input id="invite" readonly aria-label="Invite link"><button type="button" class="btn" id="copy">Copy link</button></div>
+      </section>
+      <section class="glass card-in">
+        <h2>Settings</h2>
+        <div class="settings" id="settings"></div>
+      </section>
+    </aside>
+  </div>
+  <div class="actions">
+    <button type="button" class="pill big yellow" id="ready" hidden>Ready</button>
+    <button type="button" class="pill big red" id="start" hidden>Start the game</button>
+    <button type="button" class="pill white" id="leave" hidden>Leave</button>
+  </div>
+  <p class="status" id="status" role="status"></p>
+</main>
+<script type="module" src="lobby.js"></script>
+</body>
+</html>

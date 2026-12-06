@@ -1,0 +1,53 @@
+/* Sign-in and lobby pages: the game-room look of the home page (tokens from dashboard.css) on a sky strip. */
+body.page { min-height: 100vh; background: linear-gradient(180deg, var(--sky-2) 0, var(--sky-3) 260px, var(--cream) 260px); overflow-x: hidden; }
+.page main { display: grid; gap: 16px; margin: 0 auto; padding: 8px 16px 48px; }
+.narrow { max-width: 560px; }
+.wide { max-width: 1040px; }
+.page h1 { margin: 8px 0 0; font-size: clamp(34px, 6vw, 52px); color: #fff; }
+.page h2 { margin: 0 0 12px; font: 400 22px var(--head); }
+.card-in { padding: 20px; min-width: 0; }
+.card-in h1 { margin: 0; font-size: 36px; color: var(--yellow); }
+.stack { display: grid; gap: 14px; align-content: start; }
+.between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.between h2 { margin: 0; }
+.top .pill { max-width: 60vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
+.pill.green { background: var(--green); color: #fff; }
+.pill:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: 0 4px 0 var(--ink); }
+.page .field input, .page .field select { width: 100%; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 4px 14px; border: 3px solid var(--ink); border-radius: 999px; background: #fff; color: var(--ink); font-weight: 800; text-decoration: none; }
+.chip.on { background: var(--yellow); box-shadow: 0 3px 0 var(--ink); }
+
+.rooms { display: grid; gap: 10px; margin-top: 14px; }
+.room-card { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 3px solid var(--ink); border-radius: 14px; color: var(--ink); text-decoration: none; box-shadow: 0 4px 0 var(--ink); background: var(--cream-2); }
+.room-card.green { background: #d6efc9; } .room-card.blue { background: #cfe2f8; } .room-card.red { background: #f8d4cf; } .room-card.yellow { background: #fdeab4; }
+.room-card .go { margin-left: auto; font-weight: 900; }
+
+.summary { font: 400 24px var(--head); color: var(--ink); }
+.lobby-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.table { display: grid; gap: 10px; }
+.seat-card { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 10px 12px; border: 3px solid var(--ink); border-radius: 14px; background: var(--panel-solid); }
+.seat-card.ok { background: #d6efc9; } .seat-card.wait { background: #fdeab4; } .seat-card.bot { background: #cfe2f8; } .seat-card.open { background: var(--cream-2); border-style: dashed; }
+.seat-card.add { display: block; padding: 12px; border-style: dashed; background: transparent; color: var(--text); font: 800 15px var(--body); cursor: pointer; }
+.seat-card.add:hover { background: var(--cream-2); }
+.seat-no { display: grid; place-items: center; width: 34px; height: 34px; border: 3px solid var(--ink); border-radius: 50%; background: #fff; color: var(--ink); font: 400 17px var(--head); }
+.seat-who { display: grid; gap: 2px; min-width: 0; color: var(--ink); }
+.seat-who b, .seat-who span { overflow-wrap: anywhere; }
+.seat-who select { width: 100%; }
+.seat-ctl { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; }
+.seat-ctl select { width: auto; max-width: 100%; }
+.seat-ctl .btn { height: 36px; }
+
+.invite { display: flex; gap: 8px; }
+.invite input { flex: 1; font-size: 12px; }
+.settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.page .status { color: var(--ink); }
+.page .status.bad { color: var(--red-2); }
+@media (max-width: 760px) { .lobby-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-color-scheme: dark) { .seat-card, .room-card { color: var(--ink); } .page .status { color: var(--text); } }
+[hidden] { display: none !important; }
+.card-in h1 { color: var(--ink); }
+.narrow { padding-top: 24px; }
+@media (max-width: 480px) { .page .brand { font-size: 0; gap: 0; } }

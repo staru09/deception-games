@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play · Deception Arena</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../common/arena.css">
+<link rel="stylesheet" href="../dashboard/dashboard.css">
+<link rel="stylesheet" href="lobby.css">
+</head>
+<body class="page" data-page="list">
+<header id="top"></header>
+<main class="narrow">
+  <h1 id="title">Play</h1>
+  <nav class="chips" id="games" aria-label="Games"></nav>
+  <section class="glass card-in">
+    <div class="between"><h2>Your tables</h2><button type="button" class="pill red" id="new">New room</button></div>
+    <div class="rooms" id="rooms"></div>
+    <p class="muted" id="empty" hidden>No open tables yet. Start one, then share the invite link.</p>
+    <p class="status" id="status" role="status"></p>
+  </section>
+</main>
+<script type="module" src="lobby.js"></script>
+</body>
+</html>

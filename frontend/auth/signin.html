@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Deception Arena</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../common/arena.css">
+<link rel="stylesheet" href="../dashboard/dashboard.css">
+<link rel="stylesheet" href="../play/lobby.css">
+</head>
+<body class="page">
+<header id="top"></header>
+<main class="narrow">
+  <section class="glass card-in">
+    <h1>Take a seat</h1>
+    <p class="muted">Sign in to host a table or join friends.</p>
+    <div class="stack">
+      <button type="button" class="pill red big" id="google" hidden>Sign in with Google</button>
+      <form id="dev" class="stack" hidden>
+        <label class="field">Pick a name (test mode) <input id="name" maxlength="40" autocomplete="off" required></label>
+        <button class="pill yellow big">Continue</button>
+      </form>
+    </div>
+    <p class="status" id="status" role="status"></p>
+  </section>
+</main>
+<script type="module">
+import { api, me, safeNext, signInWithGoogle, finishGoogle, devLogin, topbar } from './auth.js';
+const $ = (id) => document.getElementById(id);
+const next = safeNext(new URLSearchParams(location.search).get('next'));
+const fail = (e) => { $('status').textContent = e.message; $('status').className = 'status bad'; };
+try {
+  if (await finishGoogle()) location.replace(next);
+} catch (e) { fail(e); }
+const user = await me();
+topbar($('top'), user);
+if (user) location.replace(next);
+const config = await api('/api/config').catch(() => ({}));
+$('google').hidden = !config.supabase_url;
+$('google').onclick = () => signInWithGoogle(config, next);
+$('dev').hidden = !config.dev_auth;
+$('dev').onsubmit = async (e) => { e.preventDefault(); try { await devLogin($('name').value.trim()); location.replace(next); } catch (err) { fail(err); } };
+if (!config.supabase_url && !config.dev_auth) fail(new Error('Sign-in is not set up on this server.'));
+</script>
+</body>
+</html>

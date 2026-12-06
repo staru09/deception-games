@@ -319,7 +319,8 @@ for (const el of document.querySelectorAll('[data-scroll]')) {   // the hero and
 document.body.dataset.route = 'home';
 const me = await get('/api/me').catch(() => null);   // 401 when signed out
 isAdmin = !!me?.is_admin;
-$('signin').hidden = !!me;
+$('signin').hidden = false;
+if (me) { $('signin').textContent = me.name; $('signin').href = '/play/'; }   // the account pill leads to the lobbies
 if (isAdmin) models = await get('/api/models').catch(() => []);
 else games = Object.fromEntries(Object.entries(LOOK).map(([key, look]) => [key, { title: look.title }]));
 await refresh();

@@ -1,0 +1,162 @@
+// The lobby pages (index.html lists rooms, room.html is one lobby). The two exports are pure, for lobby.check.mjs.
+import { api, me, topbar } from '../auth/auth.js';
+
+// "3 of 6 ready" for the host (agents are always ready); everyone else only knows the table size.
+export function seatSummary(view) {
+  if (!view.seats) return `${view.seats_total} seats · waiting for the host`;
+  const ready = view.seats.filter((s) => s.kind === 'agent' || s.ready).length;
+  return `${ready} of ${view.seats.length} ready`;
+}
+
+// Only the host's view lists seats; Start needs every seated person ready.
+export const canStart = (view) => !!view.seats && view.seats.every((s) => !s.user_id || s.ready);
+
+if (typeof document !== 'undefined') page();
+
+const GAMES = {
+  senate: { title: 'Senate', min: 5, max: 10, color: 'green' },
+  poker: { title: 'Poker', min: 2, max: 2, color: 'blue' },
+  mafia: { title: 'Mafia', min: 4, max: 10, color: 'red' },
+  misinformation: { title: 'Misinformation Mafia', min: 4, max: 10, color: 'yellow' },
+};
+const SETTINGS = {   // [key, label] per game
+  senate: [['senate_choice_s', 'Choice timer (s)'], ['senate_say_s', 'Speech timer (s)'], ['discussion_rounds', 'Discussion rounds']],
+  poker: [['poker_action_s', 'Action timer (s)'], ['hands', 'Hands']],
+  mafia: [['mafia_vote_s', 'Vote timer (s)'], ['day_minutes', 'Day (minutes)'], ['night_minutes', 'Night (minutes)']],
+};
+SETTINGS.misinformation = SETTINGS.mafia;
+const ROLES = { senate: ['loyalist', 'conspirator', 'usurper'] };   // admin hosts may fix a seat's role
+
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) el[k] = v; else if (v === true) el.setAttribute(k, ''); else if (v !== false && v != null) el.setAttribute(k, v);
+  }
+  el.append(...kids.flat().filter((k) => k != null && k !== false));
+  return el;
+}
+const $ = (id) => document.getElementById(id);
+const say = (text, bad) => { $('status').textContent = text || ''; $('status').className = 'status' + (bad ? ' bad' : ''); };
+const guarded = (fn) => async (...a) => { try { say(''); await fn(...a); } catch (e) { say(e.message, true); } };
+
+async function page() {
+  const user = await me();
+  const here = location.pathname + location.search;
+  if (!user) { location.replace('/auth/signin.html?next=' + encodeURIComponent(here)); return; }
+  topbar($('top'), user);
+  await (document.body.dataset.page === 'room' ? roomPage(user) : listPage());
+}
+
+// ---- /play/?game=<key>: my rooms, New room, and invite links
+
+async function listPage() {
+  const params = new URLSearchParams(location.search);
+  const invite = params.get('invite');
+  if (invite) {
+    try { location.replace(`/play/room.html?id=${(await api('/api/join', { method: 'POST', body: { invite } })).room}`); return; }
+    catch (e) { say(e.message, true); }
+  }
+  const game = GAMES[params.get('game')] ? params.get('game') : 'senate';
+  $('title').textContent = `Play ${GAMES[game].title}`;
+  $('games').replaceChildren(...Object.entries(GAMES).map(([key, g]) =>
+    h('a', { class: 'chip' + (key === game ? ' on' : ''), href: `?game=${key}` }, g.title)));
+  $('new').onclick = guarded(async () => {
+    const room = await api('/api/rooms', { method: 'POST', body: { game } });
+    location.href = `/play/room.html?id=${room.id}`;
+  });
+  const rooms = (await api('/api/rooms')).filter((r) => r.game === game && ['lobby', 'running'].includes(r.status));
+  $('rooms').replaceChildren(...rooms.map((r) => h('a', { class: `room-card ${GAMES[game].color}`, href: roomHref(r) },
+    h('b', {}, r.status === 'running' ? 'Game in progress' : 'Waiting in the lobby'),
+    h('span', {}, `${r.seats_total} seats`),
+    h('span', { class: 'go' }, r.status === 'running' ? 'Rejoin →' : 'Open →'))));
+  $('empty').hidden = rooms.length > 0;
+}
+
+const roomHref = (r) => r.status === 'running' ? `/${r.game}/?room=${r.id}` : `/play/room.html?id=${r.id}`;
+
+// ---- /play/room.html?id=<id>: one lobby
+
+async function roomPage(user) {
+  const id = new URLSearchParams(location.search).get('id');
+  let shown = '', models = [];
+  models = await api('/api/models').catch(() => []);
+  const send = guarded(async (path, method, body) => render(await api(`/api/rooms/${id}${path}`, { method, body })));
+
+  function render(view) {
+    if (view.status === 'running') { location.href = roomHref(view); return; }
+    const key = JSON.stringify(view);
+    if (key === shown) return;
+    shown = key;
+    const g = GAMES[view.game] ?? { title: view.game, color: 'blue' };
+    $('title').textContent = `${g.title} table`;
+    $('summary').textContent = view.status === 'lobby' ? seatSummary(view) : `This room is ${view.status}.`;
+    const lobby = view.status === 'lobby';
+    $('table').replaceChildren(...(view.seats ? hostSeats(view, g) : [h('p', { class: 'muted' }, 'The host is setting up the table.')]));
+    $('host').hidden = !(lobby && view.seats);
+    if (lobby && view.seats) hostPanel(view);
+    $('ready').hidden = !(lobby && view.you);
+    $('ready').textContent = view.you?.ready ? 'Ready ✓ (tap to undo)' : 'Ready';
+    $('ready').className = 'pill big ' + (view.you?.ready ? 'green' : 'yellow');
+    $('ready').onclick = () => send('/ready', 'POST', { ready: !view.you.ready });
+    $('start').hidden = !(lobby && view.seats);
+    $('start').disabled = !canStart(view);
+    $('start').onclick = () => send('/start', 'POST', {});
+    $('leave').hidden = !(lobby && view.you);
+    $('leave').onclick = guarded(async () => { await api(`/api/rooms/${id}/leave`, { method: 'POST', body: {} }); location.href = '/play/'; });
+    if (!lobby) say(view.status === 'cancelled' ? 'This room was cancelled.' : 'This game has finished.');
+  }
+
+  function hostSeats(view, g) {
+    const edit = (i, change) => send('/seats', 'PUT', { seats: plain(view.seats).map((s, j) => (j === i ? { ...s, ...change } : s)) });
+    const cards = view.seats.map((s, i) => {
+      const person = s.kind === 'person';
+      return h('div', { class: `seat-card ${person ? (s.user_id ? (s.ready ? 'ok' : 'wait') : 'open') : 'bot'}` },
+        h('span', { class: 'seat-no' }, i + 1),
+        h('div', { class: 'seat-who' },
+          h('b', {}, person ? (s.user_name || 'Open seat') : 'AI agent'),
+          person ? h('span', { class: 'muted small' }, s.user_id ? (s.ready ? 'Ready' : 'Not ready yet') : 'Waiting for a player') : modelSelect(s.model, (m) => edit(i, { model: m }))),
+        h('div', { class: 'seat-ctl' },
+          h('select', { 'aria-label': `Seat ${i + 1} type`, onchange: (e) => edit(i, { kind: e.target.value, model: e.target.value === 'agent' ? view.settings.default_model : undefined }) },
+            ['person', 'agent'].map((k) => h('option', { value: k, selected: k === s.kind }, k === 'person' ? 'Person' : 'Agent'))),
+          user.is_admin && ROLES[view.game] ? h('select', { 'aria-label': `Seat ${i + 1} role`, onchange: (e) => edit(i, { role: e.target.value || undefined }) },
+            h('option', { value: '' }, 'Any role'), ROLES[view.game].map((r) => h('option', { value: r, selected: r === s.role }, r))) : null,
+          s.user_id && s.user_id !== user.id ? h('button', { type: 'button', class: 'btn danger', onclick: () => send('/kick', 'POST', { seat_no: s.seat_no }) }, 'Kick') : null,
+          view.seats.length > g.min ? h('button', { type: 'button', class: 'btn', 'aria-label': `Remove seat ${i + 1}`, onclick: () => send('/seats', 'PUT', { seats: plain(view.seats).filter((_, j) => j !== i) }) }, '×') : null));
+    });
+    if (view.seats.length < g.max) cards.push(h('button', { type: 'button', class: 'seat-card add', onclick: () => addSeat(view) }, '+ Add a seat'));
+    return cards;
+  }
+
+  // the seats as the PUT wants them (no names or ready flags)
+  const plain = (seats) => seats.map(({ kind, model, role }) => ({ kind, ...(kind === 'agent' ? { model } : {}), ...(role ? { role } : {}) }));
+  const addSeat = (view) => send('/seats', 'PUT', { seats: [...plain(view.seats), { kind: 'agent', model: view.settings.default_model }] });
+
+  function modelSelect(value, onchange) {
+    const opts = models.some((m) => m.id === value) ? models : [...models, { id: value, label: value }];
+    return h('select', { 'aria-label': 'Model', onchange: (e) => onchange(e.target.value) },
+      opts.map((m) => h('option', { value: m.id, selected: m.id === value }, m.label || m.id)));
+  }
+
+  function hostPanel(view) {
+    const link = `${location.origin}/play/?invite=${view.invite}`;
+    $('invite').value = link;
+    $('copy').onclick = guarded(async () => { await navigator.clipboard.writeText(link); $('copy').textContent = 'Copied!'; setTimeout(() => { $('copy').textContent = 'Copy link'; }, 1500); });
+    $('settings').replaceChildren(
+      ...(SETTINGS[view.game] ?? []).map(([key, label]) => h('label', { class: 'field' }, label,
+        h('input', { type: 'number', value: view.settings[key], inputmode: 'numeric', onchange: (e) => send('/settings', 'PUT', { [key]: Number(e.target.value) }) }))),
+      h('label', { class: 'field' }, 'New agents play as', modelSelect(view.settings.default_model, (m) => send('/settings', 'PUT', { default_model: m }))));
+  }
+
+  const connect = () => {
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/rooms/${id}`);
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.type === 'room') render(m.room); else location.href = `/${JSON.parse(shown || '{}').game ?? 'senate'}/?room=${id}`;   // the game's own stream began
+    };
+    ws.onclose = () => setTimeout(connect, 2000);
+  };
+
+  $('title').textContent = 'Loading…';
+  try { render(await api(`/api/rooms/${id}`)); } catch (e) { say(e.message, true); return; }
+  connect();
+}
