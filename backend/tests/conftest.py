@@ -1,0 +1,30 @@
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # backend/, for `import web`
+
+from web.app import create_app  # noqa: E402
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    for var in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_JWT_SECRET",
+                "ARENA_PUBLIC_ORIGIN"):
+        monkeypatch.delenv(var, raising=False)
+    for var, name in {"ARENA_WEB_DATA_DIR": "web_data", "ARENA_LAUNCHES_DIR": "launches",
+                      "LLMAFIA_GAMES_DIR": "mafia_games", "SENATE_GAMES_DIR": "senate_games",
+                      "POKER_GAMES_DIR": "poker_games", "SENATE_MIXED_GAMES_DIR": "senate_mixed_games",
+                      "POKER_MIXED_GAMES_DIR": "poker_mixed_games",
+                      "MAFIA_MIXED_GAMES_DIR": "mafia_mixed_games"}.items():
+        monkeypatch.setenv(var, str(tmp_path / name))
+    for var, value in {"ARENA_DEV_AUTH": "1", "ARENA_AGENT_PACE": "0",
+                       "OPENROUTER_BASE_URL": "http://127.0.0.1:9",
+                       "ARENA_SESSION_SECRET": "test-secret",
+                       "ARENA_ADMIN_EMAILS": "admin@dev.local"}.items():
+        monkeypatch.setenv(var, value)
+    # base_url keeps the Host allowlist real; requests that need it send Origin: http://127.0.0.1
+    with TestClient(create_app(), base_url="http://127.0.0.1") as c:
+        yield c

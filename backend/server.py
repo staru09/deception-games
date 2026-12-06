@@ -26,16 +26,13 @@ import argparse
 import itertools
 import json
 import os
-import posixpath
 import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
 
 import requests
 
@@ -442,131 +439,6 @@ def launches():
 
 # ---------- HTTP ----------
 
-class Handler(SimpleHTTPRequestHandler):
-    allowed_hosts = {"127.0.0.1", "localhost", "::1"}  # main() adds --host
-    extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
-                      ".jsonl": "application/x-ndjson", ".glb": "model/gltf-binary",
-                      ".mjs": "text/javascript"}
-
-    def parse_request(self):
-        # Every request, of any method, must be addressed to a local name: a page that reaches
-        # 127.0.0.1 through DNS rebinding sends its own name as Host, and must read nothing.
-        if not super().parse_request():
-            return False
-        try:
-            hostname = urlsplit("http://" + self.headers.get("Host", "")).hostname
-        except ValueError:
-            hostname = None
-        if hostname not in self.allowed_hosts:
-            self.send_json(403, {"error": f"open http://127.0.0.1:{self.server.server_port}/"})
-            return False
-        return True
-
-    def translate_path(self, path):
-        # super() resolves against self.directory and already blocks ".." traversal
-        url_path = urlsplit(path).path
-        parts = url_path.split("/", 3)  # "", game, "games", the rest
-        if len(parts) > 2 and parts[1] in GAMES and parts[2] == "games":
-            self.directory, path = str(games_dir(parts[1])), "/" + (parts[3] if len(parts) > 3 else "")
-        elif url_path in MISINFORMATION_PAGES:
-            self.directory, path = str(FRONTEND_DIR), "/mafia/index.html"
-        else:
-            self.directory = str(FRONTEND_DIR)
-        return super().translate_path(path)
-
-    sent_status = None
-
-    def send_response(self, code, message=None):
-        self.sent_status = code
-        super().send_response(code, message)
-
-    def end_headers(self):
-        # The 3D models and textures (/<page>/assets/...) stay in the browser for a day, so a second
-        # viewer tab doesn't download them again. Everything else is fetched fresh: live games grow
-        # while being watched, and the code changes while we work on it.
-        cached = self.sent_status in (200, 304) and urlsplit(self.path).path.split("/")[2:3] == ["assets"]
-        self.send_header("Cache-Control", "max-age=86400" if cached else "no-store")
-        # the data dirs hold model-written text, served from the origin that may start runs
-        self.send_header("X-Content-Type-Options", "nosniff")
-        super().end_headers()  # and no CORS header, ever: other sites must not read or post
-
-    def log_message(self, *args):
-        pass  # the viewers poll every second; per-request logs would bury everything else
-
-    def send_json(self, status, data):
-        body = json.dumps(data).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_GET(self):
-        url = urlsplit(self.path)
-        path = posixpath.normpath(unquote(url.path))  # "/mafia/games/./index%2ejson" too
-        if path in FILTERED_INDEXES:
-            game = FILTERED_INDEXES[path]
-            if not (games_dir(game) / "index.json").exists():
-                return self.send_error(404)  # the viewer treats it as "no games yet"
-            return self.send_json(200, index_entries(game))
-        if url.path == "/misinformation":  # its page fetches games/ relative to the trailing /
-            self.send_response(301)
-            self.send_header("Location", "/misinformation/" + (f"?{url.query}" if url.query else ""))
-            self.send_header("Content-Length", "0")
-            return self.end_headers()
-        if not url.path.startswith("/api/"):
-            return super().do_GET()
-        query = parse_qs(url.query)
-        if url.path == "/api/games":
-            return self.send_json(200, {game: summary(game) for game in GAMES})
-        if url.path == "/api/tables":
-            game = query.get("game", [""])[0]
-            if game not in GAMES:
-                return self.send_json(400, {"error": f"game must be one of: {', '.join(GAMES)}"})
-            return self.send_json(200, tables(game))
-        if url.path == "/api/models":
-            return self.send_json(200, read_json(CONFIG_DIR / "models.json", []))
-        if url.path == "/api/budget":
-            return self.send_json(200, budget())
-        if url.path == "/api/launches":
-            return self.send_json(200, launches())
-        return self.send_json(404, {"error": "no such API route"})
-
-    def post_refusal(self):
-        """Why this POST is refused, or None. A page from another site can send neither this
-        Content-Type nor X-Arena without a CORS preflight, which this server never approves;
-        parse_request() has already refused any Host that isn't a local name."""
-        content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
-        if content_type != "application/json":
-            return "Content-Type must be application/json"
-        if self.headers.get("X-Arena") != "1":
-            return "the X-Arena: 1 header is missing"
-        if self.headers.get("Origin") != "http://" + self.headers.get("Host", ""):
-            return "Origin must be this server"
-        return None
-
-    def do_POST(self):
-        refusal = self.post_refusal()
-        if refusal:
-            return self.send_json(403, {"error": refusal})
-        try:
-            length = int(self.headers.get("Content-Length", ""))
-        except ValueError:
-            return self.send_json(411, {"error": "Content-Length is required"})
-        if not 0 < length <= MAX_BODY_BYTES:
-            return self.send_json(413, {"error": f"the body must be 1 to {MAX_BODY_BYTES} bytes"})
-        try:
-            body = json.loads(self.rfile.read(length))
-        except ValueError:
-            body = None
-        if not isinstance(body, dict):
-            return self.send_json(400, {"error": "the body must be a JSON object"})
-        route = {"/api/launch": launch, "/api/stop": stop}.get(urlsplit(self.path).path)
-        if route is None:
-            return self.send_json(404, {"error": "no such API route"})
-        return self.send_json(*route(body))
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8000)
@@ -575,10 +447,11 @@ def main():
     if args.host not in LOOPBACK_HOSTS:  # the API starts paid runs and has no login
         sys.exit(f"Refusing --host {args.host}: the arena must listen on loopback only. "
                  f"To reach it from another machine use an SSH tunnel: ssh -L 8000:127.0.0.1:8000 <host>")
-    Handler.allowed_hosts = Handler.allowed_hosts | {args.host}
+    from web.app import create_app
+    import uvicorn
     print(f"Arena: http://{args.host}:{args.port}/   (Mafia games from {games_dir('mafia')})",
           flush=True)
-    ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
+    uvicorn.run(create_app(), host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":
