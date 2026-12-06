@@ -71,6 +71,7 @@ from llm_players.llm_constants import LLM_CONFIG_KEY, MODEL_NAME_KEY, USE_OPENRO
     WORDS_PER_SECOND_WAITING_KEY, LET_OTHERS_OPEN_KEY, OPENROUTER_API_KEY_KEYWORD, \
     COVER_ROLE_KEY, MAFIA_COVER_STORIES
 from moderator import DEFAULT_MODERATOR_MODEL, DEFAULT_VOICE, DEEPGRAM_API_KEY_KEYWORD
+from records.games import end_game, start_game
 from prepare_game import get_next_free_game_id, init_game
 
 MINIMUM_NUM_PLAYERS = 4
@@ -215,12 +216,18 @@ def run_game(table, table_path, timeout_minutes, start_delay=0):
     with LOCK:  # one game at a time picks the next free id and claims its directory
         game_id = get_next_free_game_id()
         config = build_game_config(table, table_path)
-        init_game(game_id, config)
         game_dir = Path(DIRS_PREFIX) / game_id
+        record_id = config["record_id"] = start_game("mafia", "ai", game_dir, config)
+        init_game(game_id, config)
         models = sorted({player[LLM_CONFIG_KEY][MODEL_NAME_KEY] for player in config[PLAYERS_KEY_IN_CONFIG]})
         update_index(game_id, started=time.time(), models=models, winner=None)
-    return play(game_id, [player["name"] for player in config[PLAYERS_KEY_IN_CONFIG]],
-                timeout_minutes)
+    winner = ABORTED
+    try:
+        winner = play(game_id, [player["name"] for player in config[PLAYERS_KEY_IN_CONFIG]],
+                      timeout_minutes)
+    finally:
+        end_game(record_id, winner, None, game_dir)
+    return winner
 
 
 def resume_game(game_id, timeout_minutes, start_delay=0):

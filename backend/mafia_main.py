@@ -3,11 +3,13 @@ import random
 import re
 import sys
 from game_constants import *  # incl. argparse, time, Path (from pathlib), colored (from termcolor)
+import records.games
 from moderator import Moderator, clip_seconds
 
 
 # global variable for the game dir
 game_dir = Path()  # will be updated only if __name__ == __main__ (prevents new ones in imports)
+event_sink = None  # set in main when the config has a record_id
 moderator = None  # narrates for spectators when the config names a model (see moderator.py)
 public_history = []  # what everyone knows: who is out and how, for the moderator
 night_pacing = False  # set from the config in main(); see hear() and hold()
@@ -36,8 +38,14 @@ def log_event(event_type, **data):
     # One ordered stream of everything that happens, for spectators (the 3D viewer) and
     # analysis. Only the manager writes it and no player process reads it, so it may hold
     # what players must not see (night actions).
+    event = {"ts": game_time(), "type": event_type, **data}
     with open(game_dir / EVENTS_FILE, "a") as f:
-        f.write(json.dumps({"ts": game_time(), "type": event_type, **data}) + "\n")
+        f.write(json.dumps(event) + "\n")
+    if event_sink:
+        try:
+            event_sink(event)
+        except Exception as error:  # records never break a game
+            print(f"event sink failed: {error!r}", file=sys.stderr)
 
 
 def moderator_line(moment, players, round_number, **facts):
@@ -467,10 +475,12 @@ def restore(players, phase_order):
 
 
 def main():
-    global game_dir, moderator, night_pacing, misinformation
+    global game_dir, event_sink, moderator, night_pacing, misinformation
     game_dir = get_game_dir_from_argv()
     is_resumed = "--resume" in sys.argv  # run_autonomous.py --resume: go on with a stopped game
     config = get_config()
+    if config.get("record_id"):
+        event_sink = records.games.event_sink(config["record_id"])
     players = get_players(config)
     if config.get(MODERATOR_MODEL_KEY):
         moderator = Moderator(config[MODERATOR_MODEL_KEY], game_dir, config.get(MODERATOR_VOICE_KEY))

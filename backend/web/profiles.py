@@ -5,6 +5,8 @@ import tempfile
 import threading
 from datetime import datetime, timezone
 
+from records import records
+
 
 _LOCK = threading.Lock()  # shared: a new Profiles is built per request
 
@@ -25,7 +27,7 @@ class Profiles:
         os.replace(tmp, self.path)
 
     def _mirror(self, row: dict) -> None:
-        """Task 4 wires this to the Supabase `profiles` table through records.records()."""
+        records().upsert("profiles", row, "id")
 
     def upsert(self, user) -> dict:
         with self._lock:

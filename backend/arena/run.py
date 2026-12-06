@@ -28,6 +28,7 @@ from pathlib import Path
 from arena.agent import STOP
 from arena.events import EventLog
 from llm_players.llm_constants import MOCK_MODEL_NAME, OPENROUTER_API_KEY_KEYWORD
+from records.games import end_game, event_sink, start_game
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 GAMES = {"senate": "senate.game", "poker": "poker.game", "mock": "arena.mockgame"}
@@ -80,20 +81,23 @@ def run_one(game, module, root, config, table_path, start_delay):
     with LOCK:
         game_id = new_game_id(root)
         game_dir = root / game_id
-        (game_dir / "config.json").write_text(json.dumps(
-            {"game": game, **config, "table_config_path": str(table_path)}, indent=1))
+        full_config = {"game": game, **config, "table_config_path": str(table_path)}
+        record_id = start_game(game, "ai", game_dir, full_config)
+        full_config["record_id"] = record_id
+        (game_dir / "config.json").write_text(json.dumps(full_config, indent=1))
         seats = {player["name"]: player["model"] for player in config["players"]}
         update_index(root, game_id, started=time.time(), models=sorted(set(seats.values())),
-                     seats=seats, winner=None)
+                     seats=seats, winner=None, record_id=record_id)
     print(f"{game} {game_id}: started", flush=True)
     winner = ABORTED
     try:
-        winner = module.play(config, game_dir, EventLog(game_dir / "events.jsonl"))
+        winner = module.play(config, game_dir, EventLog(game_dir / "events.jsonl", event_sink(record_id)))
     except Exception:
         with open(game_dir / "console.txt", "a") as f:
             f.write(traceback.format_exc())
     finally:  # also when the launcher is stopped mid-game
         update_index(root, game_id, winner=winner)
+        end_game(record_id, winner, None, game_dir)
         print(f"{game} {game_id}: " + (f"winner {winner}" if winner != ABORTED else
                                        f"ABORTED, see {game_dir / 'console.txt'}"), flush=True)
     return winner
