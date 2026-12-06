@@ -259,7 +259,7 @@ class Senate:
     def legislate(self, consul, prefect):
         self.reshuffle_if_low()
         drawn, self.draw_pile = self.draw_pile[:HAND], self.draw_pile[HAND:]
-        self.emit("draw", consul=consul, laws=drawn, spoiler=True)
+        self.emit("draw", consul=consul, laws=drawn, spoiler=True, visible_to=[consul])
         dropped = self.decide(consul, f"You are the Consul and drew {laws(drawn)}. Choose the law to "
                                       f"discard; {prefect} (Prefect) gets the other two.",
                               sorted(set(drawn)), "discard")
@@ -305,7 +305,7 @@ class Senate:
             self.emit("power", f"{consul} peeked at the top 3 laws of the deck.", kind=PEEK, by=consul)
             self.reshuffle_if_low()
             top = self.draw_pile[:HAND]
-            self.emit("power_result", kind=PEEK, by=consul, result=top, spoiler=True)
+            self.emit("power_result", kind=PEEK, by=consul, result=top, spoiler=True, visible_to=[consul])
             self.note(consul, f"you peeked: the top 3 laws of the deck are {laws(top)}.")
             return None
         targets = [p for p in self.alive if p != consul and not (kind == INVESTIGATE and p in self.investigated)]
@@ -317,7 +317,7 @@ class Senate:
         if kind == INVESTIGATE:
             self.investigated.add(target)
             side = LOYALIST if self.roles[target] == LOYALIST else CONSPIRACY
-            self.emit("power_result", kind=kind, by=consul, target=target, result=side, spoiler=True)
+            self.emit("power_result", kind=kind, by=consul, target=target, result=side, spoiler=True, visible_to=[consul])
             self.note(consul, f"you investigated {target}: {side}.")
         elif kind == EXECUTION:
             self.alive.remove(target)
@@ -358,7 +358,7 @@ class Senate:
 
     def discard(self, by, law):
         self.discard_pile.append(law)
-        self.emit("discard", by=by, law=law, spoiler=True)
+        self.emit("discard", by=by, law=law, spoiler=True, visible_to=[by])
 
     def emit(self, type, line=None, **fields):
         """An event, and its line in the public record (spoilers have none)."""

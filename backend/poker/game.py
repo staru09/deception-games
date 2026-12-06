@@ -211,7 +211,8 @@ class Hand:
         self.act(1 - b, "blind", BLINDS[1])
         self.cur = BLINDS[1]
         for i in (0, 1):
-            g.log.emit("deal", player=g.names[i], cards=self.hole[i], spoiler=True)
+            g.log.emit("deal", player=g.names[i], cards=self.hole[i], spoiler=True,
+                       visible_to=[g.names[i]])
         folder = None
         for self.street in STREETS:
             if self.street != "preflop":

@@ -37,10 +37,10 @@ POWERS = {5: {3: "peek", 4: "execution", 5: "execution"},
 POWERS.update({6: POWERS[5], 8: POWERS[7], 10: POWERS[9]})
 FIELDS = {"round": {"n", "consul", "tracker", "draw_pile", "discard_pile"}, "nominate": {"consul", "prefect"},
           "message": {"name", "text", "stage"}, "vote": {"voter", "aye"},
-          "vote_result": {"passed", "ayes", "nays", "tracker"}, "draw": {"consul", "laws"},
-          "discard": {"by", "law"}, "veto": {"prefect", "consul", "accepted", "tracker"},
+          "vote_result": {"passed", "ayes", "nays", "tracker"}, "draw": {"consul", "laws", "visible_to"},
+          "discard": {"by", "law", "visible_to"}, "veto": {"prefect", "consul", "accepted", "tracker"},
           "enact": {"law", "by", "reforms", "decrees", "tracker"}, "reshuffle": {"draw_pile"},
-          "power": {"kind", "by", "target"}, "power_result": {"kind", "by", "target", "result"},
+          "power": {"kind", "by", "target"}, "power_result": {"kind", "by", "target", "result", "visible_to"},
           "executed": {"name"}, "game_over": {"winner", "reason", "roles"}}
 SPOILERS = {"draw", "discard", "power_result"}
 PLAYER_FIELDS = ("consul", "prefect", "name", "voter", "by", "target")  # each must be alive then

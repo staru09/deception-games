@@ -1,0 +1,14 @@
+"""Per-viewer event and config filters, by game key."""
+import mafia_view
+from poker import view as poker_view
+from senate import view as senate_view
+
+VIEWS = {"senate": senate_view, "poker": poker_view, "mafia": mafia_view, "misinformation": mafia_view}
+
+
+def redact(game, event, viewer, config):
+    return VIEWS[game].redact(event, viewer, config)
+
+
+def player_config(game, config, viewer):
+    return VIEWS[game].player_config(config, viewer)

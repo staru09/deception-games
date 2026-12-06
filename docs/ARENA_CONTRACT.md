@@ -201,6 +201,22 @@ Order in a hand: `hand_start`, 2 × blind `action`, 2 × `deal`, betting `action
 then either a fold (and `refund`) or the remaining streets and 2 × `showdown`, then `hand_end`.
 Index `winner`: the player name with the higher total, or `"draw"`.
 
+**Who sees what (live games with people).** Every secret event also carries `"visible_to": [names]`
+(Senate `draw` `[consul]`, `discard` `[by]`, `power_result` `[by]`; Poker `deal` `[player]`). The key is
+`visible_to`, not `to`: Poker's `action` already uses `to` for the bet. `senate/view.py`, `poker/view.py`
+and `mafia_view.py` (dispatched by `web/views.py`) filter a live stream per viewer and are default-deny:
+an event type they do not list is shown to nobody. A seat gets the public events plus its own secrets;
+a spectator (viewer `None`) gets public events only; everyone gets the whole game once it is over.
+`player_config(config, viewer)` returns names and board settings only, plus `you: {name, role, allies}`
+for a seated viewer, and never a model, seat type, `llm_config`, seed or record id.
+
+Mafia per viewer: `phase vote_open tie game_over` public; `message` and `vote` public by day, mafia-only
+at night; `protect` to its `doctor`; `investigate` to its `detective` without `misled`; `eliminated`
+public (no `role` in the misinformation variant); `saved` public without `name`; `narration` and
+`resumed` to nobody. Poker `hand_start` loses its `seed` for viewers. Senate allies follow the
+`system_prompt` rules (conspirators know each other and the Usurper; the Usurper knows the conspirators
+only up to 6 seats).
+
 ## 6. Viewers
 
 - A viewer is opened as `/<game>/?game=<id>` and reads `games/index.json`, `games/<id>/config.json`
