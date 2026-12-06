@@ -1,6 +1,7 @@
 // node frontend/play/lobby.check.mjs
 import assert from 'node:assert/strict';
 import { seatSummary, canStart } from './lobby.js';
+import { safeNext } from '../auth/auth.js';
 
 const agent = n => ({ seat_no: n, kind: 'agent', model: 'mock', user_id: null, ready: false });
 const person = (n, ready) => ({ seat_no: n, kind: 'person', user_id: 'u' + n, user_name: 'P' + n, ready });
@@ -19,4 +20,10 @@ assert.equal(canStart(host(person(0, true), { seat_no: 1, kind: 'person', user_i
 const guest = { id: 'x', game: 'senate', status: 'lobby', seats_total: 6, you: { ready: false }, settings: {} };
 assert.equal(seatSummary(guest), '6 seats · waiting for the host');
 assert.equal(canStart(guest), false);
+
+// safeNext: same-origin paths only
+const O = 'https://arena.example';
+for (const bad of ['//evil.com', '/\\evil.com', '/%09/evil.com', '/\t/evil.com', '/\n/evil.com', '/\r/evil.com', 'https://evil.com', 'javascript:alert(1)', '', null, undefined])
+  assert.equal(safeNext(bad, O), '/', String(bad));
+assert.equal(safeNext('/play/?game=senate', O), '/play/?game=senate');
 console.log('lobby.check ok');

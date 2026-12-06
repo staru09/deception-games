@@ -14,10 +14,13 @@ export async function api(path, { method = 'GET', body } = {}) {
 export const me = () => api('/api/me').catch(() => null);   // null when signed out
 
 // Only a path on this site: never an absolute or protocol-relative URL (an open redirect).
-export const safeNext = (next) => (typeof next === 'string' && /^\/(?![/\\])/.test(next) ? next : '/');
+export function safeNext(next, origin = 'http://x.invalid') {
+  if (typeof next !== 'string' || !/^\/(?![/\\])/.test(next)) return '/';
+  try { return new URL(next, origin).origin === origin && !/[\t\n\r]|%0[9ad]/i.test(next) ? next : '/'; } catch { return '/'; }   // the URL parser drops tabs and newlines
+}
 
 export function signInWithGoogle(config, next) {
-  const back = encodeURIComponent(location.origin + '/auth/signin.html?next=' + encodeURIComponent(safeNext(next)));
+  const back = encodeURIComponent(location.origin + '/auth/signin.html?next=' + encodeURIComponent(safeNext(next, location.origin)));
   location.href = `${config.supabase_url.replace(/\/$/, '')}/auth/v1/authorize?provider=google&redirect_to=${back}`;
 }
 

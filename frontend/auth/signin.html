@@ -28,14 +28,15 @@
 <script type="module">
 import { api, me, safeNext, signInWithGoogle, finishGoogle, devLogin, topbar } from './auth.js';
 const $ = (id) => document.getElementById(id);
-const next = safeNext(new URLSearchParams(location.search).get('next'));
+let next = safeNext(new URLSearchParams(location.search).get('next'), location.origin);
+if (next.startsWith('/auth/signin.html')) next = '/play/';
 const fail = (e) => { $('status').textContent = e.message; $('status').className = 'status bad'; };
 try {
-  if (await finishGoogle()) location.replace(next);
+  if (await finishGoogle()) { location.replace(next); await new Promise(() => {}); }
 } catch (e) { fail(e); }
 const user = await me();
 topbar($('top'), user);
-if (user) location.replace(next);
+if (user) { location.replace(next); await new Promise(() => {}); }
 const config = await api('/api/config').catch(() => ({}));
 $('google').hidden = !config.supabase_url;
 $('google').onclick = () => signInWithGoogle(config, next);

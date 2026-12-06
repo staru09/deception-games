@@ -1,3 +1,4 @@
+import { signOut } from '../auth/auth.js';
 // The arena dashboard: the four games, starting and stopping AI runs, through the
 // server's API (docs/ARENA_CONTRACT.md §7). Routes: #  every game,  #<game>  one game's page.
 //
@@ -320,7 +321,10 @@ document.body.dataset.route = 'home';
 const me = await get('/api/me').catch(() => null);   // 401 when signed out
 isAdmin = !!me?.is_admin;
 $('signin').hidden = false;
-if (me) { $('signin').textContent = me.name; $('signin').href = '/play/'; }   // the account pill leads to the lobbies
+if (me) {
+  $('signin').textContent = `${me.name} · My tables`; $('signin').href = '/play/'; $('signin').classList.add('account');
+  $('signout').hidden = false; $('signout').onclick = signOut;
+}   // the account pill leads to the lobbies
 if (isAdmin) models = await get('/api/models').catch(() => []);
 else games = Object.fromEntries(Object.entries(LOOK).map(([key, look]) => [key, { title: look.title }]));
 await refresh();

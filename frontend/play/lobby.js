@@ -56,7 +56,7 @@ async function listPage() {
     try { location.replace(`/play/room.html?id=${(await api('/api/join', { method: 'POST', body: { invite } })).room}`); return; }
     catch (e) { say(e.message, true); }
   }
-  const game = GAMES[params.get('game')] ? params.get('game') : 'senate';
+  const game = Object.hasOwn(GAMES, params.get('game')) ? params.get('game') : 'senate';
   $('title').textContent = `Play ${GAMES[game].title}`;
   $('games').replaceChildren(...Object.entries(GAMES).map(([key, g]) =>
     h('a', { class: 'chip' + (key === game ? ' on' : ''), href: `?game=${key}` }, g.title)));
@@ -153,10 +153,20 @@ async function roomPage(user) {
       const m = JSON.parse(e.data);
       if (m.type === 'room') render(m.room); else location.href = `/${JSON.parse(shown || '{}').game ?? 'senate'}/?room=${id}`;   // the game's own stream began
     };
-    ws.onclose = () => setTimeout(connect, 2000);
+    ws.onclose = (e) => {   // 1008: no session, no room or a bad origin; retrying can't help
+      const over = shown && JSON.parse(shown).status !== 'lobby';
+      if (e.code === 1008 || over || retries > 8) { if (!over) say('Lost the connection to this room. Reload the page to retry.', true); return; }
+      setTimeout(connect, Math.min(2000 * 2 ** retries++, 30000));
+    };
+    ws.onopen = () => { retries = 0; };
   };
+  let retries = 0;
 
   $('title').textContent = 'Loading…';
-  try { render(await api(`/api/rooms/${id}`)); } catch (e) { say(e.message, true); return; }
+  try { render(await api(`/api/rooms/${id}`)); } catch (e) {
+    $('title').textContent = 'No such table';
+    $('summary').replaceChildren(h('a', { href: '/play/' }, '← Back to your tables'));
+    say(e.message, true); return;
+  }
   connect();
 }

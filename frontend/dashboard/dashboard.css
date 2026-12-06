@@ -91,7 +91,8 @@ p { margin: 0; }
 .brand .emblem { width: 36px; height: 36px; padding: 3px; border-radius: 10px; background: #fff; color: var(--ink); border: 3px solid var(--ink); }
 .brand .emblem svg { stroke-width: 3.5; }
 .conn { margin-left: auto; color: var(--red); font-size: 13px; }
-.top .pill { margin-left: auto; }
+.top .pill { margin-left: 10px; }
+#signin.account { background: var(--yellow); max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conn:not(:empty) + .pill { margin-left: 12px; }
 @media (prefers-color-scheme: dark) { .top .brand { color: var(--text); } }
 
@@ -288,7 +289,8 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--red); }
   .hero-art { justify-self: center; max-width: 380px; }
 }
 @media (max-width: 560px) {
-  .top .pill { display: none; }   /* the hero has the same button */
+  .top .pill.red { display: none; }   /* the hero has the same button */
+  #signin.account, #signout { padding: 6px 12px; }
   .hero h1 span, .card h3, .game-head h1 {
     text-shadow: 2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink),
       1px 1px var(--ink), -1px -1px var(--ink), 1px -1px var(--ink), -1px 1px var(--ink), 0 4px 0 var(--ink);
