@@ -1,9 +1,10 @@
-"""Checks server.py end to end with mock players only: no model is called and no real data dir is
+"""Checks the arena server (server.py + web/) end to end with mock players only: no model is called and no real data dir is
 touched.
 
     python server.check.py
 
-Starts the server on a free port with LLMAFIA_GAMES_DIR, SENATE_GAMES_DIR, POKER_GAMES_DIR and
+Starts the server on a free port (dev login on, admin@dev.local an admin; every request
+carries the admin's session cookie) with LLMAFIA_GAMES_DIR, SENATE_GAMES_DIR, POKER_GAMES_DIR and
 ARENA_LAUNCHES_DIR in a temporary directory and without OPENROUTER_API_KEY, then checks:
   1. the Mafia and Misinformation indexes filtered by variant (also on odd spellings of the
      path, and after a game id is reused), and /api/games, on fake games;
@@ -49,6 +50,7 @@ FAILURES = []
 CREATED = []  # tables the launches saved in the repo, removed at the end
 PORT = None
 SERVER = None
+COOKIE = None  # the admin's session, sent on every request
 
 
 def check(ok, what):
@@ -62,7 +64,7 @@ def request(method, path, body=None, headers=None):
     """(status, JSON or text, response headers); `path` is sent exactly as given."""
     connection = http.client.HTTPConnection("127.0.0.1", PORT, timeout=60)
     data = body if isinstance(body, bytes) or body is None else json.dumps(body).encode()
-    connection.request(method, path, body=data, headers=headers or {})
+    connection.request(method, path, body=data, headers={**({"Cookie": COOKIE} if COOKIE else {}), **(headers or {})})
     response = connection.getresponse()
     raw = response.read()
     connection.close()
@@ -129,6 +131,15 @@ def start_server(log_file):
     SERVER = subprocess.Popen([sys.executable, "server.py", "--port", str(PORT)], cwd=BACKEND_DIR,
                               stdout=log_file, stderr=subprocess.STDOUT)
     return wait_until(lambda: request("GET", "/")[0] == 200, SERVER_START_SECONDS, "the server starts")
+
+
+def sign_in_as_admin():
+    global COOKIE
+    status, _, headers = post("/api/dev-login", {"name": "admin"}, Cookie=None)
+    COOKIE = headers.get("Set-Cookie", "").split(";")[0] if status == 200 else None
+    check(status == 200 and COOKIE, "signed in as admin through /api/dev-login")
+    check(request("GET", "/api/games", headers={"Cookie": ""})[0] == 401, "signed out, /api/games is refused (401)")
+    return bool(COOKIE)
 
 
 def seed_mafia(root):
@@ -378,7 +389,7 @@ def check_stop_race():
     The race can't be timed over HTTP, so this calls stop() in this process."""
     import server  # its environment already points at the temporary dirs
     pid = int(Path("/proc/sys/kernel/pid_max").read_text()) + 1  # no process can have it
-    record = server.LAUNCHES_DIR / "race_mafia.json"
+    record = server.launches_dir() / "race_mafia.json"
     server.write_json(record, {"pid": pid, "game": "mafia", "dir": "-", "log": "-", "started": 0, "argv": ["-"]})
     server.runs_argv = lambda record: True  # as if it still ran when Stop looked
     status, content = server.stop({"pid": pid})
@@ -400,13 +411,17 @@ def main():
         os.environ[f"{name}_DIR"] = str(temporary_dir / name.lower())
     for key in ("OPENROUTER_API_KEY", "DEEPGRAM_API_KEY"):
         os.environ.pop(key, None)
+    os.environ.update({"ARENA_DEV_AUTH": "1", "ARENA_ADMIN_EMAILS": "admin@dev.local",
+                       "ARENA_SESSION_SECRET": "check-secret-0123456789abcdef", "ARENA_WEB_DATA_DIR": str(temporary_dir / "web_data")})
+    for key in ("ARENA_PUBLIC_ORIGIN", "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_JWT_SECRET"):
+        os.environ.pop(key, None)
     os.environ["OPENROUTER_BASE_URL"] = "http://127.0.0.1:9"  # nothing listens: no call can leave
     index = seed_mafia(Path(os.environ["LLMAFIA_GAMES_DIR"]))
     PORT = free_port()
     server_log = open(temporary_dir / "server.log", "w")
     print(f"Server on port {PORT}, data in {temporary_dir}", flush=True)
     try:
-        if start_server(server_log):
+        if start_server(server_log) and sign_in_as_admin():
             check_data(index)
             check_guards()
             check_launches()

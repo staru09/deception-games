@@ -1,21 +1,14 @@
-"""Serve the arena on localhost: the dashboard, the four games' viewers and data, and the API
-that lists, starts and stops AI runs (docs/ARENA_CONTRACT.md §7).
+"""The arena's game data and AI-run launcher: what the admin API (web/admin_api.py) wraps.
 
-    python server.py [--port 8000] [--host 127.0.0.1]
+    python server.py [--port 8000] [--host 127.0.0.1]    serves web/app.py with uvicorn
 
-    /                    -> ../frontend/ (the dashboard at /, the viewers at /<game>/)
-    /misinformation/     -> the Mafia viewer's page, which themes itself by its URL
-    /<game>/games/...    -> that game's data dir; mafia and misinformation share one, and each
-                            gets its own filtered index.json
-    /api/...             -> games, tables, models, budget, launches; POST launch and stop
-
-Data dirs, relative to backend/: $LLMAFIA_GAMES_DIR (default ./autonomous_games) for Mafia and
-Misinformation Mafia, $SENATE_GAMES_DIR and $POKER_GAMES_DIR (see arena.run.data_dir).
-Launcher logs and records: $ARENA_LAUNCHES_DIR (default ./launches).
+The routes are in web/; see docs/ARENA_CONTRACT.md §7. Data dirs, relative to backend/:
+$LLMAFIA_GAMES_DIR (default ./autonomous_games) for Mafia and Misinformation Mafia,
+$SENATE_GAMES_DIR and $POKER_GAMES_DIR (see arena.run.data_dir). Launcher logs and records:
+$ARENA_LAUNCHES_DIR (default ./launches).
 
 The games hold full prompts and reasoning traces and the API starts paid runs, so the server
-binds 127.0.0.1 and answers only requests addressed to a local name. From another machine use
-an SSH tunnel:
+binds 127.0.0.1 only. From another machine use an SSH tunnel:
     ssh -L 8000:127.0.0.1:8000 <host>
 Start it with OPENROUTER_API_KEY in its environment: the launchers inherit it, the page never
 sees it. Launchers run in their own session, so restarting the server doesn't stop a paid
@@ -47,11 +40,9 @@ from moderator import DEFAULT_MODERATOR_MODEL
 BACKEND_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BACKEND_DIR.parent / "frontend"
 CONFIG_DIR = BACKEND_DIR / "configurations"
-LAUNCHES_DIR = (BACKEND_DIR / os.environ.get("ARENA_LAUNCHES_DIR", "launches")).resolve()
 MAFIA_GAMES = ("mafia", "misinformation")  # one engine and one data dir, split by variant
 VARIANTS = {None: "mafia", MISINFORMATION_VARIANT: "misinformation"}  # config "variant" -> game
 FILTERED_INDEXES = {f"/{game}/games/index.json": game for game in MAFIA_GAMES}
-MISINFORMATION_PAGES = ("/misinformation/", "/misinformation/index.html")  # the Mafia page
 # The engines set these from a seat's "model". In a table they would override it, and could turn
 # a seat shown as "mock" into a paid one.
 RESERVED_KEYS = (MODEL_NAME_KEY, USE_OPENROUTER_KEY, USE_MOCK_KEY)
@@ -94,6 +85,10 @@ def write_json(path, data):
     temporary_file = path.with_suffix(".tmp")  # a reader must never see half a file
     temporary_file.write_text(json.dumps(data, indent=1))
     os.replace(temporary_file, path)
+
+
+def launches_dir():
+    return (BACKEND_DIR / os.environ.get("ARENA_LAUNCHES_DIR", "launches")).resolve()
 
 
 def games_dir(game):
@@ -210,7 +205,7 @@ def budget():
 
 
 # ---------- launchers ----------
-# Each launch has a record, <name>_<game>.json next to its log in LAUNCHES_DIR: pid, game, data
+# Each launch has a record, <name>_<game>.json next to its log in the launches dir: pid, game, data
 # dir, log, started, argv, and exit_code once this server has seen it end. The records, not this
 # process's memory, decide what runs, so they survive a restart of the server.
 
@@ -235,7 +230,7 @@ def launch_records():
     "unknown" when it ended without this server seeing how)."""
     records = []
     with RECORDS_LOCK:  # ponytail: reads every record per call; archive old ones if there are thousands
-        for path in LAUNCHES_DIR.glob("*.json"):
+        for path in launches_dir().glob("*.json"):
             record = read_json(path)
             if not isinstance(record, dict):
                 continue
@@ -306,7 +301,7 @@ def free_name(game):
     for n in itertools.count(1):
         name = stamp if n == 1 else f"{stamp}-{n}"
         if not (CONFIG_DIR / game / "dashboard" / f"{name}.json").exists() \
-                and not (LAUNCHES_DIR / f"{name}_{game}.log").exists():
+                and not (launches_dir() / f"{name}_{game}.log").exists():
             return name
 
 
@@ -338,8 +333,8 @@ def launch(body):
             ["-m", "arena.run", game, relative]
         command = [sys.executable, "-u", *command, "--games", str(body["games"]),
                    "--parallel", str(body["parallel"])]
-        LAUNCHES_DIR.mkdir(parents=True, exist_ok=True)
-        log_path = LAUNCHES_DIR / f"{name}_{game}.log"
+        launches_dir().mkdir(parents=True, exist_ok=True)
+        log_path = launches_dir() / f"{name}_{game}.log"
         with open(log_path, "x") as log:
             log.write("$ python " + " ".join(command[2:]) + "\n")
             log.flush()
@@ -444,7 +439,7 @@ def main():
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--host", default="127.0.0.1")
     args = parser.parse_args()
-    if args.host not in LOOPBACK_HOSTS:  # the API starts paid runs and has no login
+    if args.host not in LOOPBACK_HOSTS:  # the API starts paid runs
         sys.exit(f"Refusing --host {args.host}: the arena must listen on loopback only. "
                  f"To reach it from another machine use an SSH tunnel: ssh -L 8000:127.0.0.1:8000 <host>")
     from web.app import create_app

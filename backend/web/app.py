@@ -4,8 +4,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
+from starlette.exceptions import HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 
+from .admin_api import router as admin_router
 from .auth import router as auth_router
 from .settings import Settings
 
@@ -50,7 +52,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"  # and no CORS header, ever
         return response
 
+    @app.exception_handler(HTTPException)
+    async def errors(request: Request, e: HTTPException):  # the dashboard reads {"error": ...}
+        return JSONResponse({"error": e.detail}, status_code=e.status_code)
+
     app.include_router(auth_router)
+    app.include_router(admin_router)
 
     @app.get("/{path:path}")
     async def site(path: str, request: Request):

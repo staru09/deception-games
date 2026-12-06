@@ -218,13 +218,19 @@ Index `winner`: the player name with the higher total, or `"draw"`.
   their exports are shared API; `?scene=off`, or a failed WebGL/CDN load, falls back to the 2D board. Poker: `godLabel: "Broadcast view"`, `godDefault: true` (hole cards shown).
 - A link back to the dashboard (`/`) on every viewer page.
 
-## 7. Server and API (`backend/server.py`, 127.0.0.1 only)
+## 7. Server and API (FastAPI: `backend/web/`, game and launcher logic in `backend/server.py`; 127.0.0.1 only)
+
+Every route below is admin-only (`web/admin_api.py`): 401 signed out, 403 for a signed-in non-admin.
+Exceptions: `GET /api/models` is open to any signed-in user (lobbies need it). Errors are
+`{"error": ...}`. Sign-in routes (`web/auth.py`): `GET /api/config`, `POST /api/session` (Supabase
+token), `POST /api/dev-login` (only with `ARENA_DEV_AUTH=1` and no `ARENA_PUBLIC_ORIGIN`),
+`POST /api/logout`, `GET /api/me`; the session is the `arena_session` cookie.
 
 | route | serves |
 |---|---|
 | `/` | `frontend/index.html` (dashboard); other paths under `frontend/` as files |
-| `/<game>/games/<path>` | that game's data dir; mafia and misinformation share `autonomous_games` |
-| `/mafia/games/index.json`, `/misinformation/games/index.json` | `autonomous_games/index.json` filtered by each game's `config.json` `variant` (none → mafia, `"misinformation"` → misinformation), cached by mtime |
+| `/<game>/games/<path>` (admin) | that game's data dir; mafia and misinformation share `autonomous_games` |
+| `/mafia/games/index.json`, `/misinformation/games/index.json` (admin) | `autonomous_games/index.json` filtered by each game's `config.json` `variant` (none → mafia, `"misinformation"` → misinformation), cached by mtime |
 | `GET /api/games` | per game key: title, description, sides, roles (for the seat editor), default_moderator (Mafia games), runs, live, wins (per side; poker: per model), avg_cost (mean USD of finished runs with a real model, or null), list (the index entries) |
 | `GET /api/tables?game=` | saved tables (Mafia's own by variant) |
 | `GET /api/models` | `configurations/models.json` |
@@ -244,6 +250,6 @@ in `backend/launches/`; a recorded launch counts as running while its pid lives 
 duplicates of and stops runs started before the restart. Ctrl-C on the server leaves them running.
 
 Every request: the `Host` must be 127.0.0.1, localhost, ::1 or the `--host` name (against DNS
-rebinding). POST safety: only `Content-Type: application/json`, header `X-Arena: 1`, and an
-`Origin` equal to `http://` + the request's `Host`; no CORS headers, ever. The key comes only from the server's
+rebinding). POST safety (`post_guard`): only `Content-Type: application/json`, header `X-Arena: 1`, and an
+`Origin` equal to `http://` + the request's `Host` (or `ARENA_PUBLIC_ORIGIN`); no CORS headers, ever. The key comes only from the server's
 environment and never reaches a page.

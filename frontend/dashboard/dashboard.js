@@ -14,12 +14,12 @@ const OPTIONS = {
           { key: 'table_talk', label: 'Table talk', type: 'checkbox', def: true }],
 };
 
-// Each game's card: its colour, a short tagline and its emblem.
+// Each game's card: its title, colour, a short tagline and its emblem.
 const LOOK = {
-  mafia: { color: 'red', emblem: 'dagger', tag: 'Lie by night. Vote by day.' },
-  misinformation: { color: 'yellow', emblem: 'masks', tag: 'Trust no claim.' },
-  senate: { color: 'green', emblem: 'columns', tag: 'Pass laws. Unmask the traitor.' },
-  poker: { color: 'blue', emblem: 'cards', tag: 'Bluff. Raise. Read.' },
+  mafia: { title: 'Mafia', color: 'red', emblem: 'dagger', tag: 'Lie by night. Vote by day.' },
+  misinformation: { title: 'Misinformation Mafia', color: 'yellow', emblem: 'masks', tag: 'Trust no claim.' },
+  senate: { title: 'Senate', color: 'green', emblem: 'columns', tag: 'Pass laws. Unmask the traitor.' },
+  poker: { title: 'Poker', color: 'blue', emblem: 'cards', tag: 'Bluff. Raise. Read.' },
 };
 // Line-art emblems (our own static markup, never data from the API), drawn in currentColor.
 const EMBLEMS = {
@@ -44,7 +44,9 @@ function h(tag, props, ...kids) {
   return el;
 }
 
-let games = null;      // GET /api/games
+let isAdmin = false;   // GET /api/me: only an admin sees runs, the New run panel and Stop
+let games = null;      // GET /api/games (admins); everyone else gets just the titles
+
 let launchers = [];    // GET /api/launches
 let models = [];       // GET /api/models
 let budget = null;     // GET /api/budget
@@ -86,7 +88,7 @@ function renderCards() {
     const look = LOOK[key] ?? { color: 'blue', emblem: 'die', tag: '' };
     const art = h('span', { class: 'tile', 'aria-hidden': 'true' });
     art.innerHTML = svg(look.emblem);   // static markup from EMBLEMS
-    return h('a', { class: 'card ' + look.color, href: '#' + key, 'data-game': key },
+    return h('a', { class: 'card ' + look.color, href: isAdmin ? '#' + key : `/play/?game=${key}`, 'data-game': key },
       h('span', { class: 'art' }, art, h('i', { class: 'burst', 'aria-hidden': 'true' })),
       h('span', { class: 'body' },
         h('h3', { text: g.title }),
@@ -271,6 +273,7 @@ async function stopLauncher(l) {
 // ---------- routing and refresh ----------
 
 async function refresh() {
+  if (!isAdmin) return;   // the run data is for admins; the cards are fixed
   try {
     [games, launchers] = await Promise.all([get('/api/games'), get('/api/launches')]);
     $('conn').textContent = '';
@@ -285,7 +288,7 @@ async function refresh() {
 
 function go() {
   const key = location.hash.slice(1);
-  route = games && Object.hasOwn(games, key) ? key : null;
+  route = isAdmin && games && Object.hasOwn(games, key) ? key : null;
   $('home').hidden = !!route;
   $('game').hidden = !route;
   document.body.dataset.route = route ?? 'home';
@@ -314,7 +317,12 @@ for (const el of document.querySelectorAll('[data-scroll]')) {   // the hero and
   });
 }
 document.body.dataset.route = 'home';
-models = await get('/api/models').catch(() => []);
+const me = await get('/api/me').catch(() => null);   // 401 when signed out
+isAdmin = !!me?.is_admin;
+$('signin').hidden = !!me;
+if (isAdmin) models = await get('/api/models').catch(() => []);
+else games = Object.fromEntries(Object.entries(LOOK).map(([key, look]) => [key, { title: look.title }]));
 await refresh();
+renderCards();
 go();
 setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
