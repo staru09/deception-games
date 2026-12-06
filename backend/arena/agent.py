@@ -52,13 +52,12 @@ class Agent:
         return output
 
     def _wait_like_a_person(self, kind, output, took):
-        """Human pace: 3-12 s per decision, minus the model's own latency, plus 1 s per 8 characters
-        of a spoken message (or of a Poker <say>), at most 15 s."""
-        wait = max(0.0, random.uniform(3, 12) - took)
+        """Human pace, minus the model's own latency: a spoken message takes 1 s per 3 characters, at most
+        45 s; a decision 3-20 s, plus its Poker <say> at that typing speed."""
         said = re.search(r"<say>(.*?)</say>", output, re.S)
         text = said[1] if said else output if kind in MESSAGE_KINDS else ""
-        wait += min(15, len(text.strip()) / 8)
-        self._wait(wait)
+        typing = min(45, len(text.strip()) / 3)
+        self._wait(max(0.0, (typing if kind in MESSAGE_KINDS else random.uniform(3, 20) + typing) - took))
 
     def _is_stopped(self):
         return STOP.is_set() or self.stop.is_set()

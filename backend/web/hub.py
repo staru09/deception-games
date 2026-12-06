@@ -5,14 +5,16 @@ import threading
 
 from arena.person import Channel
 
-from .views import player_config, redact
+from .views import held, player_config, redact, releases
 
 
 class GameHub:
 
     def __init__(self, game: str, config: dict, loop: asyncio.AbstractEventLoop):
         self.game, self.config, self.loop = game, config, loop
-        self.events = []
+        self.events = []  # every event in the game's order: the over message
+        self.stream = []  # the order viewers get them in, held events moved to where they were released
+        self.held = []
         self.subscribers = {}  # queue -> viewer (an in-game name, or None for a spectator)
         self.channels = {}  # in-game name -> Channel
         self.requests = {}  # in-game name -> the open request its subscribers were last sent
@@ -46,9 +48,15 @@ class GameHub:
 
     def _publish(self, event):
         self.events.append(event)
-        for queue, viewer in self.subscribers.items():
-            if (seen := redact(self.game, event, viewer, self.config)) is not None:
-                queue.put_nowait({"type": "event", "event": seen})
+        if held(self.game, event):
+            self.held.append(event)
+            return
+        out, self.held = (self.held + [event], []) if releases(self.game, event) else ([event], self.held)
+        for e in out:
+            self.stream.append(e)
+            for queue, viewer in self.subscribers.items():
+                if (seen := redact(self.game, e, viewer, self.config)) is not None:
+                    queue.put_nowait({"type": "event", "event": seen})
 
     def _sync(self, name):
         """Send what changed in name's open request since the last sync."""
@@ -69,7 +77,7 @@ class GameHub:
     def subscribe(self, viewer) -> asyncio.Queue:
         queue = asyncio.Queue()
         queue.put_nowait({"type": "start", "config": player_config(self.game, self.config, viewer), "you": viewer})
-        for event in self.events:
+        for event in self.stream:  # every reconnect gets the same order, so live.js can dedupe by position
             if (seen := redact(self.game, event, viewer, self.config)) is not None:
                 queue.put_nowait({"type": "event", "event": seen})
         if self.over:

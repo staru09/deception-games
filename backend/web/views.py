@@ -12,3 +12,12 @@ def redact(game, event, viewer, config):
 
 def player_config(game, config, viewer):
     return VIEWS[game].player_config(config, viewer)
+
+
+def held(game, event):
+    """An event the browsers get only when a later one releases it (Mafia's votes, at the vote's close)."""
+    return event.get("type") in getattr(VIEWS[game], "HELD", ())
+
+
+def releases(game, event):
+    return event.get("type") in getattr(VIEWS[game], "RELEASED_BY", ())

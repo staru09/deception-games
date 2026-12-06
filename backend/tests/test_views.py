@@ -107,3 +107,35 @@ def test_senate_allies():
 def test_unknown_event_denied():
     for game in views.VIEWS:
         assert views.redact(game, {"type": "x"}, None, {"players": []}) is None
+
+
+def test_mafia_votes_held_until_the_vote_closes():
+    """An open vote's votes reach people and spectators together, when it closes: their times would tell a
+    slow person from an agent. Every connection gets the same order (live.js dedupes by position)."""
+    from web.hub import GameHub
+
+    def drain(queue):
+        out = []
+        while not queue.empty():
+            m = queue.get_nowait()
+            out += [m["event"]] if m["type"] == "event" else []
+        return out
+    config = {"players": [{"name": n, "is_mafia": n == "M", "special_role": ""} for n in ("M", "A", "B", "C")]}
+    hub = GameHub("mafia", config, loop=None)
+    early = {who: hub.subscribe(who) for who in ("A", "M", None)}
+    day = [{"type": "phase", "phase": "day", "round": 1}, {"type": "vote_open", "phase": "day"}]
+    votes = [{"type": "vote", "voter": v, "target": "M", "phase": "day"} for v in ("A", "B", "C")]
+    for e in day + votes:
+        hub._publish(e)
+    mid = {who: hub.subscribe(who) for who in ("A", None)}  # a reconnect while the vote is open
+    seen = {who: drain(q) for who, q in {**early, **{("mid", w): q for w, q in mid.items()}}.items()}
+    assert all(e["type"] != "vote" for got in seen.values() for e in got)
+    assert seen["A"] == day and seen[None] == day
+    out = {"type": "eliminated", "name": "M", "role": "mafia", "cause": "vote"}
+    hub._publish(out)
+    for who, q in {**early, **{("mid", w): q for w, q in mid.items()}}.items():
+        assert seen[who] + drain(q) == day + votes + [out]
+    for who in ("A", None):  # a reconnect after the close: the same stream, position by position
+        assert drain(hub.subscribe(who)) == day + votes + [out]
+    hub._end("town")
+    assert hub.over_message["events"] == day + votes + [out]  # the game's own order

@@ -291,9 +291,9 @@ input, 403 not allowed, 404 no such room or invite, 409 wrong state, 429 too man
 | `POST /api/rooms/{id}/ready` | `{"ready": bool}` | `view` |
 | `POST /api/rooms/{id}/leave` | | `view` (the host leaving cancels the room) |
 | `POST /api/rooms/{id}/kick` | `{"seat_no"}` | `view` (host; that user can't rejoin) |
-| `POST /api/rooms/{id}/start` | | `view` (host; everyone seated ready; 409 for games not yet playable with people: Poker, Mafia) |
+| `POST /api/rooms/{id}/start` | | `view` (host; everyone seated ready) |
 | `POST /api/rooms/{id}/cancel` | | `view` (host or admin; 409 while the game runs: "only an admin can stop a running game") |
-| `GET /api/consent` | | `{"text"}`: `configurations/consent.md` |
+| `GET /api/consent` | | `{"text"}`: `backend/configurations/consent.md` |
 | `POST /api/consent` | | `{"consented": true}`: sets `consented_at` (profiles.json, Supabase `profiles`) |
 | `GET /api/rooms/{id}/survey` | | `{"questions", "players"}`: seated people of a `finished` room only (403 not seated, 409 not over or cancelled) |
 | `POST /api/rooms/{id}/survey` | `{"answers": {<question id>: ...}}` | `{"ok": true}` (400 bad answer, 409 already answered) |
@@ -324,7 +324,7 @@ agents); at their next call or wait they raise `StopGame` (a subclass of `Stoppe
 Stopped` treats it alike), the game ends `"aborted"` (its `games` row with reason `admin_cancel`)
 and players get `over`. Other games are not touched: the process-wide `STOP` stays unset. Mafia:
 the bridges stop, the launcher's process group gets SIGTERM (it marks its game aborted) and is killed
-after 3 s.
+after 12 s.
 
 **Starting.** The table is the room's seats in order (`"model": "person"` for people, the dealt
 `role`), `shuffle_roles: false`, `discussion_rounds`; Poker adds `hands`, `"duplicate": false`,
@@ -350,7 +350,9 @@ the public room `view`, viewer `None`, no requests, no chat. Server messages:
 - Once the game runs: `{"type": "start", "config": player_config(game, config, viewer), "you":
   <name> | null}`; then every event so far, then each new one, as `{"type": "event", "event":
   redact(game, event, viewer, config)}` (events the viewer may not see are left out; a stream is
-  the same on every connection, so clients drop duplicates by position).
+  the same on every connection, so clients drop duplicates by position). Mafia's `vote` events are
+  held until their vote closes (the next `tie`, `saved`, `eliminated`, `phase`, `vote_open` or
+  `game_over`), then sent together just before it: each vote's time would tell a slow person from an agent.
 - `{"type": "request", "id", "kind", "payload", "deadline"}` when the viewer's seat is asked
   (again on reconnecting while it is open; `deadline` is server unix seconds), and `{"type":
   "request_done", "id"}` when it closes (answered or timed out). Senate kinds: `choice` with

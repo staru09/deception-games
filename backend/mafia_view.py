@@ -5,6 +5,10 @@ from game_constants import (DAYTIME_MINUTES_KEY, DETECTIVE_ROLE, FALSE_DETECTIVE
 PUBLIC = {"phase", "vote_open", "tie", "game_over"}
 PRIVATE = {"protect": "doctor", "investigate": "detective"}  # type -> the field naming who sees it
 MAFIA = "mafia"
+# An open vote's votes reach the browsers together, when it closes: each vote's time would tell a slow
+# person from an agent. Agents still read them live, from the chat files.
+HELD = {"vote"}
+RELEASED_BY = {"tie", "saved", "eliminated", "phase", "vote_open", "game_over"}
 
 
 def role_of(player):

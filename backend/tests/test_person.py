@@ -114,12 +114,17 @@ def test_answer_resets_timeout_count(tmp_path):
 
 def test_agent_pace(tmp_path, monkeypatch):
     monkeypatch.delenv("ARENA_AGENT_PACE", raising=False)
-    monkeypatch.setattr(random, "uniform", lambda a, b: 3)
+    monkeypatch.setattr(random, "uniform", lambda a, b: (a, b) == (3, 20) and 3)
     agent = Agent("A", MOCK, tmp_path, pace=True)
     t = time.monotonic()
-    agent.ask("s", "p", "choice", lambda: "x")
+    agent.ask("s", "p", "choice", lambda: "x")  # a decision: 3-20 s
     assert 3 <= time.monotonic() - t < 3.5
-    t = time.monotonic()
-    agent.ask("s", "p", "say", lambda: "x" * 16)
-    assert 5 <= time.monotonic() - t < 5.5
+    waits = []
+    monkeypatch.setattr(agent, "_wait", waits.append)
+    agent.ask("s", "p", "say", lambda: "x" * 15)  # a message: 1 s per 3 characters
+    agent.ask("s", "p", "debate", lambda: "x" * 500)  # at most 45 s
+    agent.ask("s", "p", "action", lambda: "<action>call</action><say>xxxxxx</say>")  # a decision, then its talk
+    assert waits == pytest.approx([0, 5, 0, 45, 0, 5], abs=0.1)  # (each answer's mock latency, then its pace)
+    agent.ask("s", "p", "say", lambda: time.sleep(1) or "x" * 15)  # the model's own time counts
+    assert waits[-1] == pytest.approx(4, abs=0.1)
     assert Agent("A", MOCK, tmp_path).pace is False

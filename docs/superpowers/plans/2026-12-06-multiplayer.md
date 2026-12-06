@@ -67,8 +67,8 @@
   - Poker in rooms plays single games (`"duplicate": false`);
   - a person's seat is `"model": "person"` in config.json and index.json.
 - **Agents in mixed Senate and Poker games keep a human pace:**
-  - before answering a decision, wait a uniform random 3–12 s, minus the model's own latency;
-  - before a spoken message or table talk, add 1 s per 8 characters, capped at 15 s;
+  - before answering a decision, wait a uniform random 3–20 s, minus the model's own latency;
+  - a spoken message takes 1 s per 3 characters, capped at 45 s, minus the model's own latency; Poker table talk adds that to its decision (final review ruling);
   - `ARENA_AGENT_PACE=0` turns pacing off (tests).
 
 ### Process and style
