@@ -1,0 +1,13 @@
+[Unit]
+Description=Deception Games arena
+After=network.target
+
+[Service]
+User=arena
+WorkingDirectory=/opt/arena/backend
+EnvironmentFile=/opt/arena/backend/.env
+ExecStart=/opt/arena/backend/.venv/bin/python server.py --host 127.0.0.1 --port 8000
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

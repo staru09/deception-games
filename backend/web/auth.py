@@ -80,6 +80,9 @@ def require_admin(user: User = Depends(current_user)) -> User:
     return user
 
 
+LOOPBACK_PEERS = {"127.0.0.1", "::1"}
+
+
 def own_origin(conn) -> str:
     """The Origin our own pages send (conn: a Request or a WebSocket)."""
     return (conn.app.state.settings.public_origin or "http://" + conn.headers.get("host", "")).rstrip("/")
@@ -98,10 +101,17 @@ def _me(user: User, settings: Settings) -> dict:
     return {"id": user.id, "name": user.name, "is_admin": user.is_admin, "consented": bool(row.get("consented_at"))}
 
 
-def _sign_in(user: User, settings: Settings, response: Response) -> dict:
+def _https(request: Request, settings: Settings) -> bool:
+    """HTTPS in front: the public origin says so, or our own reverse proxy (loopback only) does."""
+    return ((settings.public_origin or "").startswith("https://")
+            or (request.client is not None and request.client.host in LOOPBACK_PEERS
+                and request.headers.get("x-forwarded-proto") == "https"))
+
+
+def _sign_in(user: User, settings: Settings, request: Request, response: Response) -> dict:
     Profiles(settings).upsert(user)
     response.set_cookie(COOKIE, make_session(user, settings), max_age=SESSION_SECONDS, httponly=True,
-                        samesite="lax", secure=(settings.public_origin or "").startswith("https://"))
+                        samesite="lax", secure=_https(request, settings))
     return _me(user, settings)
 
 
@@ -122,7 +132,7 @@ def session(body: dict, request: Request, response: Response):  # plain def: the
         user = User(claims["sub"], email, name, email in s.admin_emails)
     except (PermissionError, KeyError, TypeError, ValueError, AttributeError):
         raise HTTPException(401, "bad token")
-    return _sign_in(user, s, response)
+    return _sign_in(user, s, request, response)
 
 
 @router.post("/api/dev-login", dependencies=[Depends(post_guard)])
@@ -137,7 +147,7 @@ async def dev_login(request: Request, response: Response):
     if not name:
         raise HTTPException(400, "name needed")
     email = name.lower() + "@dev.local"
-    return _sign_in(User("dev-" + name, email, name, email in s.admin_emails), s, response)
+    return _sign_in(User("dev-" + name, email, name, email in s.admin_emails), s, request, response)
 
 
 @router.post("/api/logout", dependencies=[Depends(post_guard)])

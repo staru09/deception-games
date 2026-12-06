@@ -42,3 +42,49 @@ def test_missing_or_bad_host_refused(client, monkeypatch):
 
 def test_unresolvable_path_is_404(client):
     assert client.get("/a%00b").status_code == 404
+
+
+SECRET = "s3cret-" + "x" * 32
+
+
+def _public_login(monkeypatch, origin, peer, headers=None):
+    import time
+
+    import jwt
+    from fastapi.testclient import TestClient
+    from web.app import create_app
+    monkeypatch.setenv("ARENA_PUBLIC_ORIGIN", origin)
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
+    token = jwt.encode({"sub": "u-1", "email": "s@example.com", "aud": "authenticated",
+                        "exp": int(time.time()) + 3600}, SECRET, algorithm="HS256")
+    host = origin.split("//")[1]
+    with TestClient(create_app(), base_url=origin, client=peer) as c:
+        assert c.post("/api/dev-login", json={"name": "a"}, headers={
+            "X-Arena": "1", "Origin": origin}).status_code == 404
+        return c.post("/api/session", json={"access_token": token},
+                      headers={"X-Arena": "1", "Origin": origin, **(headers or {})}), host
+
+
+def test_public_origin_host_allowed(monkeypatch):
+    from fastapi.testclient import TestClient
+    from web.app import create_app
+    monkeypatch.setenv("ARENA_PUBLIC_ORIGIN", "https://arena.example.org")
+    with TestClient(create_app(), base_url="https://arena.example.org") as c:
+        assert c.get("/").status_code == 200
+        assert c.post("/api/dev-login", json={"name": "a"}, headers={
+            "X-Arena": "1", "Origin": "https://arena.example.org"}).status_code == 404
+        assert c.get("/", headers={"Host": "evil.example"}).status_code == 403
+
+
+def test_secure_cookie_when_https(monkeypatch):
+    r, _ = _public_login(monkeypatch, "https://arena.example.org", ("testclient", 5))
+    assert r.status_code == 200 and "secure" in r.headers["set-cookie"].lower()
+
+
+def test_forwarded_proto_trusted_only_from_loopback(monkeypatch):
+    http = "http://arena.example.org"
+    fwd = {"X-Forwarded-Proto": "https"}
+    r, _ = _public_login(monkeypatch, http, ("127.0.0.1", 5), fwd)
+    assert "secure" in r.headers["set-cookie"].lower()
+    r, _ = _public_login(monkeypatch, http, ("203.0.113.9", 5), fwd)
+    assert r.status_code == 200 and "secure" not in r.headers["set-cookie"].lower()

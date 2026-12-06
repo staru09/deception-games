@@ -112,6 +112,13 @@ node ../frontend/senate/engine.check.mjs senate_games && node ../frontend/poker/
 - **Contract:** [docs/ARENA_CONTRACT.md](docs/ARENA_CONTRACT.md) fixes the events, data layout and API that the engines, viewers and server share.
 - **Output:** `backend/senate_games/` and `backend/poker_games/` (or `SENATE_GAMES_DIR`, `POKER_GAMES_DIR`), in the same format as Mafia's: `index.json`, and per game `config.json`, `events.jsonl` and each seat's `<Name>_log.txt` and `<Name>_reasoning.jsonl`.
 
+## People at the table
+
+People can sign in with Google, open a room, and play Mafia, Senate or Poker with agents or each other. Seats are hidden: nobody sees who is a person and who is a model.
+
+- Locally, run `ARENA_DEV_AUTH=1 python server.py` from `backend/` for a dev login with no accounts.
+- In public, follow [docs/DEPLOY.md](docs/DEPLOY.md): Supabase, Google, Caddy and systemd. Variable names are in `backend/.env.example`.
+
 ## Citation
 If you find this useful for your research, please use the following:
 
