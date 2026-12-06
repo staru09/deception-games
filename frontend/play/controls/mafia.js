@@ -172,5 +172,5 @@ export function mountControls(el, game) {
   feed.onRequest(show);
   feed.onRequestDone((id) => { if (current?.id === id) idle('Waiting for the next vote…'); });
   feed.onOver(() => { over = true; refresh(); idle('The game is over: every role is shown.'); });
-  feed.onOver(() => ask.append(surveyLink(new URLSearchParams(location.search).get('room'))));
+  feed.onOver((m) => m.winner !== 'aborted' && ask.append(surveyLink(new URLSearchParams(location.search).get('room'))));
 }

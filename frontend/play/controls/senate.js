@@ -119,5 +119,5 @@ export function mountControls(el, game) {
   feed.onRequest(show);
   feed.onRequestDone((id) => { if (current?.id === id) idle('Waiting for the others…'); });
   feed.onOver(() => idle('The game is over: every role is shown. God view shows every secret.'));
-  feed.onOver(() => ask.append(surveyLink(new URLSearchParams(location.search).get('room'))));
+  feed.onOver((m) => m.winner !== 'aborted' && ask.append(surveyLink(new URLSearchParams(location.search).get('room'))));
 }

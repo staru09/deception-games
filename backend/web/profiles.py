@@ -42,14 +42,14 @@ class Profiles:
     def get(self, user_id: str) -> dict | None:
         return self._load().get(user_id)
 
-    def set_consent(self, user_id: str) -> None:
+    def set_consent(self, user) -> None:
+        """Makes the account's row if it has none (profiles.json lost while its session lives on)."""
         with self._lock:
             rows = self._load()
-            if user_id not in rows:
-                return
-            rows[user_id]["consented_at"] = datetime.now(timezone.utc).isoformat()
+            row = rows.setdefault(user.id, {"id": user.id, "email": user.email, "name": user.name,
+                                            "is_admin": user.is_admin})
+            row["consented_at"] = datetime.now(timezone.utc).isoformat()
             self._save(rows)
-            row = rows[user_id]
         self._mirror(row)
 
     def all(self) -> list[dict]:

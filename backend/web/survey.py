@@ -38,7 +38,7 @@ def consent_text():
 
 @router.post("/api/consent", dependencies=[Depends(post_guard)])
 def consent(request: Request, user: User = Depends(current_user)):
-    Profiles(request.app.state.settings).set_consent(user.id)
+    Profiles(request.app.state.settings).set_consent(user)
     return {"consented": True}
 
 

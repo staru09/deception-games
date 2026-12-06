@@ -34,7 +34,7 @@ PLAYABLE = {"senate", "poker", *MAFIA}  # games a room can start
 PERSON = "person"
 LAUNCHER_EXIT_S = 30  # after game_over the launcher waits for its players, then records the game
 LAUNCH_S = 30  # how long a launcher may take to make its game
-SHUTDOWN_S = 3  # a stopped launcher marks its game aborted, then its group is killed
+SHUTDOWN_S = 12  # a stopped launcher marks its game aborted and flushes its records (up to 10 s), then its group is killed
 MIXED_GAMES = ("senate", "poker", "mafia")  # data dirs; misinformation shares Mafia's
 
 

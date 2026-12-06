@@ -102,7 +102,8 @@ export function apply(prev, ev) {
       break;
     case 'eliminated': {
       const cause = ev.cause === 'night' ? 'night' : 'vote';
-      patch(ev.name, () => ({ alive: false, cause, diedIn: { phase: s.phase, round: s.round } }));
+      // a room's player knows few roles; a dead player's shows when the event tells it (not in misinformation)
+      patch(ev.name, (p) => ({ alive: false, cause, diedIn: { phase: s.phase, round: s.round }, role: p.role ?? (ev.role ? String(ev.role) : null) }));
       closeVote();
       add('eliminated', { name: ev.name, role: prev.players[ev.name]?.role ?? ev.role, cause });
       break;

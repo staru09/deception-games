@@ -197,7 +197,7 @@ async function run(id, base, config, index, room = null) {
     const end = status();
     ui.render({
       state, god: god(), locked: state.winner !== null, cursor, total: events.length, playing, speed, live,
-      atEdge: following && playing, timeline, now: gameTs(), player: !!room && live,
+      atEdge: following && playing, timeline, now: gameTs(), player: !!room && live, seated: !!config.you,
       halt: !live && (end === 'aborted' || end === 'quiet') ? end : null,   // why it stopped without a winner
     });
   }

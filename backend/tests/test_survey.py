@@ -25,6 +25,15 @@ def test_consent_required_to_create_or_join(client):
     assert api(client, guest, "POST", "/api/join", {"invite": room["invite"]}).status_code == 200
 
 
+def test_consent_without_profile_row(client):
+    """profiles.json lost while the session cookie still works: consenting makes the row (no consent loop)."""
+    ana = login(client, "ana", consent=False)
+    (client.app.state.settings.data_dir / "profiles.json").unlink()
+    assert api(client, ana, "POST", "/api/consent").status_code == 200
+    assert api(client, ana, "GET", "/api/me").json()["consented"] is True
+    assert api(client, ana, "POST", "/api/rooms", {"game": "senate"}).status_code == 200
+
+
 def test_consent_mirrored_to_supabase(client, monkeypatch):
     fake = Fake()
     monkeypatch.setenv("SUPABASE_URL", fake.url)

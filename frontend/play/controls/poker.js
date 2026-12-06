@@ -47,7 +47,13 @@ export function mountControls(el, game) {
   const ask = el.querySelector('.ask');
 
   let pot = 0, current = null, endAt = 0, tick = null, draft = null;
-  feed.onEvent((e) => { if (typeof e.pot === 'number') pot = e.pot; else if (e.type === 'hand_start') pot = 0; });
+  const seats = {};   // name -> { stack, bet (this street) }, from the public events: the move panel shows the opponent's
+  feed.onEvent((e) => {
+    if (typeof e.pot === 'number') pot = e.pot; else if (e.type === 'hand_start') pot = 0;
+    if (e.type === 'hand_start') for (const [name, stack] of Object.entries(e.stacks ?? {})) seats[name] = { stack, bet: 0 };
+    else if (e.type === 'street') for (const name in seats) seats[name].bet = 0;
+    else if (e.type === 'action' && seats[e.player]) seats[e.player] = { stack: e.stack, bet: e.to };
+  });
 
   const idle = (text) => {
     const box = ask.querySelector('textarea');
@@ -66,6 +72,7 @@ export function mountControls(el, game) {
     current = req;
     endAt = performance.now() + left * 1000;
     const legal = req.payload?.legal ?? {};
+    const opp = Object.keys(seats).find((name) => name !== feed.you);
     const stops = sliderStops(legal, pot);
     const timer = h('span', 'timer', clock(left));
     const say = talk ? h('textarea') : null;
@@ -110,10 +117,11 @@ export function mountControls(el, game) {
     }
     moves.append(btn('quiet', 'All-in', () => send('allin')));
 
-    ask.replaceChildren(
+    ask.replaceChildren(...[   // replaceChildren would show a null as the text "null"
       h('div', 'ask-head', h('b', null, 'Your move'), timer),
       h('p', 'situation', `Pot ${pot}${req.payload?.street ? ` · ${req.payload.street}` : ''}`),
-      moves, bet, say);
+      opp && h('p', 'situation', `${opp}: stack ${seats[opp].stack}, bet ${seats[opp].bet}`),
+      moves, bet, say].filter(Boolean));
     ask.classList.add('on');
     ask.querySelector('button')?.focus({ preventScroll: true });
     el.scrollIntoView({ block: 'nearest' });   // the table is tall: bring the move into view
@@ -129,5 +137,5 @@ export function mountControls(el, game) {
   feed.onRequest(show);
   feed.onRequestDone((id) => { if (current?.id === id) idle('Waiting for the others…'); });
   feed.onOver(() => idle('The game is over.'));
-  feed.onOver(() => feed.you != null && ask.append(surveyLink(new URLSearchParams(location.search).get('room'))));
+  feed.onOver((m) => feed.you != null && m.winner !== 'aborted' && ask.append(surveyLink(new URLSearchParams(location.search).get('room'))));
 }

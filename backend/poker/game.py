@@ -185,7 +185,7 @@ class Hand:
                                    + ([("raise", random.randint(*legal["raise"]))] if legal["raise"] else [])
                                    + ([("fold",)] if legal["to_call"] else []))
             agent.logger.log_call("invalid:action", " ".join(map(str, action)), f"no legal action in: {answer!r}")
-        say = (tag(answer, "say") or "")[:SAY_LIMIT] if g.table_talk else ""
+        say = clean_say(tag(answer, "say") or "") if g.table_talk else ""  # as a person's: no tell in the text
         return action, say
 
     def person_decide(self, i, seat, legal):

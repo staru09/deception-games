@@ -135,7 +135,7 @@ export function createUI({ players, on, initial = {} }) {
     reveal.setAttribute('aria-pressed', String(god));
     reveal.setAttribute('aria-disabled', String(locked));
     reveal.title = locked ? 'The game is over: all roles are public' : 'Reveal roles (god view)';
-    $('view-badge').textContent = locked ? 'All revealed' : god ? 'God view' : view.player ? 'Your view' : 'Town view';
+    $('view-badge').textContent = locked ? 'All revealed' : god ? 'God view' : view.player && view.seated ? 'Your view' : 'Town view';
   }
 
   function renderClock() {

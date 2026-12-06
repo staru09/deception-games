@@ -210,4 +210,11 @@ eq(alive(tied), alive(dayVote), 'a tie puts nobody out');
 const tieTold = apply(tied, { ts: 3, type: 'narration', text: 'A tie.', moment: 'tie' });
 ok(tieTold.entries.at(-2).absorbed && tieTold.entries.at(-1).fact.kind === 'tie', 'the moderator announces the tie in one voice');
 
+// --- a room's player knows few roles: a dead player's shows when its event tells it, never otherwise ---
+const blind = initialState({ players: [{ name: 'A' }, { name: 'B' }] });
+for (const name of blind.order) blind.players[name].role = null;
+eq(apply(blind, { ts: 1, type: 'eliminated', name: 'A', role: 'doctor', cause: 'night' }).players.A.role, 'doctor', 'the told role shows on the dead player');
+eq(apply(blind, { ts: 1, type: 'eliminated', name: 'A', cause: 'vote' }).players.A.role, null, 'misinformation: no role told, none shown');
+eq(apply(s0, { ts: 1, type: 'eliminated', name: s0.order[0], role: 'nonsense', cause: 'vote' }).players[s0.order[0]].role, s0.players[s0.order[0]].role, 'a known role stays');
+
 console.log(`state.check: ${checks} checks passed over ${events.length} fixture events`);

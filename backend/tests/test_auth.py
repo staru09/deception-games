@@ -60,6 +60,20 @@ def test_supabase_hs256_token(client, monkeypatch):
     assert client.get("/api/me").status_code == 401
 
 
+def test_admin_needs_google(client, monkeypatch):
+    """An admin email signed in through any provider but Google (Email with confirmation off) is no admin."""
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
+    monkeypatch.setenv("ARENA_ADMIN_EMAILS", "sam@example.com")
+    from web.app import create_app
+    client.app.state.settings = create_app().state.settings
+    for provider, admin in (("email", False), (None, False), ("google", True)):
+        token = supabase_token(SECRET, app_metadata={"provider": provider} if provider else {})
+        assert client.post("/api/session", json={"access_token": token}, headers=H).json()["is_admin"] is admin
+        assert client.get("/api/me").json()["is_admin"] is admin  # and so does the session read back
+        assert client.get("/api/admin/rooms").status_code == (200 if admin else 403)
+        client.cookies.clear()
+
+
 def test_supabase_rs256_via_jwks(client, monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://proj.supabase.example")
     from web.app import create_app
@@ -94,10 +108,11 @@ def test_post_guards(client):
 
 def test_profiles(client):
     dev_login(client, "ana")
+    from web.auth import User
     from web.profiles import Profiles
     p = Profiles(client.app.state.settings)
     assert p.get("dev-ana")["email"] == "ana@dev.local" and p.get("dev-ana")["consented_at"] is None
-    p.set_consent("dev-ana")
+    p.set_consent(User("dev-ana", "ana@dev.local", "ana", False))
     assert p.get("dev-ana")["consented_at"] and len(p.all()) == 1
     assert client.get("/api/me").json()["consented"] is True
 
