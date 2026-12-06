@@ -5,6 +5,8 @@
 //
 // Spoilers (CONTRACT.md): `god` is true in god view and after game_over. When it is false,
 // nothing about a living player's role is put in the DOM at all, not merely hidden with CSS.
+// `player` is true for a seat's own view of a room's game: the server sent only what this seat may see,
+// so all of it shows (its night chat, its night results), and the roles it knows (its own, its allies').
 import { aliveCounts } from './state.js';
 
 const $ = (id) => document.getElementById(id);
@@ -62,6 +64,7 @@ export function showEmpty(kind, id) {
     none: ['No games yet', 'Start a game from the backend folder, then reload this page.', 'cd backend\npython run_autonomous.py <table config>'],
     missing: [`Game “${id}” was not found`, 'There is no config.json for it in the games directory.', null],
     error: ['The viewer could not start', String(id ?? ''), null],
+    room: ['Table unavailable', String(id ?? ''), null],
   }[kind];
   $('app').hidden = true;
   $('empty').hidden = false;
@@ -113,7 +116,7 @@ export function createUI({ players, on, initial = {} }) {
     quiet: ['Game stalled', 'Nothing has happened in it for a long time'],
   };
   // The open vote, as far as this view may see it (night votes are the mafia's).
-  const openVotes = () => (view.state.voting && (view.state.phase === 'day' || view.god) ? view.state.votes : []);
+  const openVotes = () => (view.state.voting && (view.state.phase === 'day' || view.god || view.player) ? view.state.votes : []);
 
   // ---------- top bar ----------
 
@@ -124,6 +127,7 @@ export function createUI({ players, on, initial = {} }) {
     $('phase-name').textContent = s.winner ? (s.winner === 'mafia' ? 'Mafia wins' : 'Town wins') : stopped() ? HALT[view.halt][0]
       : s.started ? phaseName(s.phase, s.round) : live ? 'Waiting for the game' : 'Before the game';
     renderClock();
+    document.querySelector('.counts').hidden = !!view.player;   // a seat knows only its own side's roles
     const { town, mafia } = aliveCounts(s);
     $('n-town').textContent = town;
     $('n-mafia').textContent = mafia;
@@ -131,7 +135,7 @@ export function createUI({ players, on, initial = {} }) {
     reveal.setAttribute('aria-pressed', String(god));
     reveal.setAttribute('aria-disabled', String(locked));
     reveal.title = locked ? 'The game is over: all roles are public' : 'Reveal roles (god view)';
-    $('view-badge').textContent = locked ? 'All revealed' : god ? 'God view' : 'Town view';
+    $('view-badge').textContent = locked ? 'All revealed' : god ? 'God view' : view.player ? 'Your view' : 'Town view';
   }
 
   function renderClock() {
@@ -181,7 +185,7 @@ export function createUI({ players, on, initial = {} }) {
     const { state: s, god } = view, votes = openVotes();
     for (const p of players) {
       const st = s.players[p.name], c = chips.get(p.name);
-      const role = god || !st.alive ? st.role : null;
+      const role = god || !st.alive || view.player ? st.role : null;
       const mine = st.alive && votes.find((v) => v.voter === p.name);
       const got = votes.filter((v) => v.target === p.name).length;
       c.el.classList.toggle('dead', !st.alive);
@@ -209,28 +213,28 @@ export function createUI({ players, on, initial = {} }) {
   // ---------- chat thread ----------
 
   function renderThread() {
-    const { state: { entries }, god } = view;
+    const { state: { entries }, god, player } = view;
     // Append when the thread shows a prefix of these entries; rebuild after a scrub or a view change.
-    const grows = drawn.god === god && drawn.count <= entries.length
+    const grows = drawn.god === god && drawn.player === player && drawn.count <= entries.length
       && (drawn.count ? entries[drawn.count - 1] === drawn.last : !thread.firstChild);
     const stick = !grows || thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
     if (!grows) { thread.replaceChildren(); section = null; drawn.count = 0; }
     let added = false;
-    for (const e of entries.slice(drawn.count)) added = appendEntry(e, god, grows) || added;
-    drawn = { count: entries.length, last: entries.at(-1) ?? null, god };
+    for (const e of entries.slice(drawn.count)) added = appendEntry(e, god, grows, player) || added;
+    drawn = { count: entries.length, last: entries.at(-1) ?? null, god, player };
     if (stick) thread.scrollTop = thread.scrollHeight;
     else if (added) $('latest').hidden = false;
     if (stick) $('latest').hidden = true;
   }
 
-  function appendEntry(e, god, fresh) {
-    if ((e.spoiler && !god) || e.absorbed) return false;   // absorbed: a narration entry shows it (state.js)
+  function appendEntry(e, god, fresh, player) {
+    if ((e.spoiler && !god && !player) || e.absorbed) return false;   // absorbed: a narration entry shows it (state.js)
     const night = e.phase === 'night';
     if (e.kind === 'phase' || !section) {
       section = h('section', { class: 'grp ' + (night ? 'night' : 'day') },
         h('h3', { class: 'grp-head' }, icon(night ? 'moon' : 'sun'), phaseName(e.phase, e.round)));
       // Same line every night, whatever happened, so it gives nothing away.
-      if (night && !god) section.append(h('p', { class: 'sys quiet', text: 'The town sleeps. The mafia\'s and the doctor\'s choices are hidden in town view.' }));
+      if (night && !god && !player) section.append(h('p', { class: 'sys quiet', text: 'The town sleeps. The mafia\'s and the doctor\'s choices are hidden in town view.' }));
       thread.append(section);
       if (e.kind === 'phase') return true;
     }
@@ -361,7 +365,7 @@ export function createUI({ players, on, initial = {} }) {
       case 'eliminated': toast('death', `${ev.name} was ${ev.cause === 'night' ? 'killed in the night' : 'voted out'}`, ev.role && roleTag(String(ev.role))); break;
       case 'saved': toast('saved', god ? `${ev.name} was saved by the doctor` : 'Nobody died tonight'); break;
       case 'tie': toast('saved', 'The vote is tied: nobody is voted out'); break;
-      case 'message': if (!night || god) pulse(ev.name); break;
+      case 'message': if (!night || god || view.player) pulse(ev.name); break;
       case 'game_over': clearToast(); break;
     }
   }
@@ -402,13 +406,13 @@ export function createUI({ players, on, initial = {} }) {
   function renderCard() {
     if (!cardName || !view) return;
     const { state: s, god } = view, st = s.players[cardName];
-    const seen = (v) => god || v.phase === 'day';
+    const seen = (v) => god || view.player || v.phase === 'day';
     const cast = st.cast.filter(seen), got = st.received.filter(seen);
     const voteChip = (v, who) => h('span', { class: 'vote' + (v.phase === 'night' ? ' mafia' : '') },
       h('span', { class: 'when', text: phaseShort(v.phase, v.round) }), dot(who), pname(who));
     fill($('card-facts'),
       h('div', { class: 'facts' },
-        god || !st.alive ? roleTag(st.role) : h('span', { class: 'role role-hidden' }, icon('lock'), 'role hidden'),
+        (god || !st.alive || view.player) && st.role ? roleTag(st.role) : h('span', { class: 'role role-hidden' }, icon('lock'), 'role hidden'),
         h('span', { class: 'status ' + (st.alive ? 'alive' : 'dead'), text: st.alive ? 'Alive' : died(st) })),
       h('dl', { class: 'stats' },
         h('div', null, h('dt', { text: 'Votes cast' }), h('dd', { text: cast.length })),

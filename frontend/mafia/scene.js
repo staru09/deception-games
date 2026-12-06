@@ -46,7 +46,7 @@ export async function createScene(container, { players = [], onPlayerClick, asse
   }
   const roster = players.filter(p => p && p.name != null).map((p, i) => ({
     name: String(p.name), model: p.model == null ? '' : String(p.model),
-    role: ROLES.includes(p.role) ? p.role : 'villager',
+    role: p.role === null ? null : ROLES.includes(p.role) ? p.role : 'villager',   // null: unknown (a player's view of a room)
     color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : FALLBACK_COLORS[i % FALLBACK_COLORS.length],
   }));
 

@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/mafia/style.css">
+<link rel="stylesheet" href="/play/controls.css">
 <!-- The server serves this page at /mafia/ and at /misinformation/: the URL picks the variant, which
      switches the palette (style.css) and the names (ui.js). Its own files load by absolute path; games/
      stays relative, so each URL reads its own filtered index. -->
@@ -105,6 +106,8 @@
       </div>
     </dialog>
   </main>
+
+  <section id="seat" aria-label="Your seat" hidden></section>
 
   <section class="dock glass" aria-label="Players and playback">
     <div class="roster" id="roster" role="group" aria-label="Players"></div>

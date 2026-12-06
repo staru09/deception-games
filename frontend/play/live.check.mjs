@@ -42,6 +42,14 @@ assert.deepEqual(ws.sent, [{ type: 'answer', id: 'q1', answer: 'Aye' }]);
 ws.msg({ type: 'request_done', id: 'q1' });
 assert.deepEqual(done, ['q1']);
 
+// Mafia chat: a line goes out as "say", the server's "said" comes back to onSaid
+const said = [];
+live.onSaid((ok) => said.push(ok));
+assert.equal(live.say('hello'), true);
+assert.deepEqual(ws.sent.at(-1), { type: 'say', text: 'hello' });
+ws.msg({ type: 'said', ok: false });
+assert.deepEqual(said, [false]);
+
 // a reconnect replays the whole stream: only the new event is handed on
 ws.drop();
 ws = FakeWS.all[1];
@@ -56,6 +64,7 @@ ws.msg({ type: 'request', id: 'q2', kind: 'choice', payload: { options: ['Aye', 
 assert.deepEqual(requests, ['q1', 'q2']);
 ws.readyState = 3;
 assert.equal(live.answer('q2', 'Nay'), false);
+assert.equal(live.say('hi'), false);   // offline: nothing is queued
 ws.drop();
 ws = FakeWS.all.at(-1);
 ws.onopen?.();

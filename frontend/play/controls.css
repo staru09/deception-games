@@ -61,3 +61,27 @@
 .play .pill.small { min-height: 32px; padding: 2px 12px; font-size: 13.5px; box-shadow: 0 3px 0 var(--ink); }
 .play .pill.send { background: var(--green); color: #fff; justify-self: start; }
 #app.room .felt { min-height: 340px; }   /* the move must fit on screen under the table */
+
+/* Mafia (.app.seat, its own grid in mafia/style.css): the seat's panel between the village and the dock,
+   the "You" card beside the vote and the chat box. On a phone the page scrolls: panel first, then the village. */
+.app.seat {
+  grid-template: "top top" auto "stage chat" minmax(0, 1fr) "play chat" auto "dock chat" auto / minmax(0, 1fr) clamp(320px, 28vw, 420px);
+}
+@media (max-width: 799px) {
+  .app.seat { height: auto; min-height: 100dvh; grid-template: "top" auto "play" auto "stage" 46dvh "dock" auto / minmax(0, 1fr); }
+}
+.play.mafia, .play.mafia:hover { background: none; border-color: transparent; }   /* mafia/style.css styles its play button .play */
+.play.mafia .you-card { grid-row: span 2; }
+.play.mafia .ask, .play.mafia .talk { min-width: 0; }
+.you-role.mafia { background: var(--red); }
+.you-role.doctor, .you-role.detective { background: var(--blue); }
+.you-role.villager, .you-role.bystander { background: var(--green); }
+.notes { margin: 4px 0 0; padding-left: 18px; font-size: 13.5px; color: var(--pt); }
+.notes:empty { display: none; }
+.notes .bad { color: var(--red); }
+.notes .good { color: var(--green); }
+.talk { display: grid; gap: 8px; padding: 12px 14px; border: 3px solid var(--ink); border-radius: 16px; background: var(--card); box-shadow: 0 4px 0 var(--ink); }
+.talk textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font: 600 15px 'Nunito', system-ui, sans-serif; resize: vertical; }
+.talk textarea:disabled { opacity: .55; resize: none; }
+.play .pill:disabled { opacity: .5; cursor: default; transform: none; box-shadow: 0 4px 0 var(--ink); }
+@media (max-width: 640px) { .play.mafia .you-card { grid-row: auto; } }

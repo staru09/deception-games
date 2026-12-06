@@ -3,8 +3,13 @@
 //
 // URL parameters: game=<id>  scene=off  at=<n>|end  speed=1|4|16  reveal=1  card=<name>
 //                 skin=robots  tod=day|night  follow=1  sheet=open  still=1
+// A room's game, played or watched live: ?room=<id>. It comes from the room socket, never the game files:
+// the events this seat may see, the player's controls (../play/controls/mafia.js), and no god view until
+// "over" hands over the whole game.
 import { initialState, apply, toSnapshot, completeLines, liveness } from './state.js';
 import { createUI, showEmpty, GAME_NAME } from './ui.js';
+import { loadRoom } from '../common/replay.js';
+import { mountControls } from '../play/controls/mafia.js';
 
 const q = new URLSearchParams(location.search);
 if (q.get('still') === '1') document.documentElement.classList.add('still');   // no CSS motion, for screenshots
@@ -36,6 +41,13 @@ const NO_SCENE = Object.fromEntries(
   ['sync', 'handle', 'setReveal', 'setSkin', 'setTimeOfDay', 'setFollowSpeaker', 'setSpeed', 'focus'].map((m) => [m, () => {}]));
 
 async function boot() {
+  if (q.has('room')) {
+    const room = await loadRoom();
+    if (room.empty === 'signin' || room.empty === 'lobby') return;   // on its way to the sign-in page or the lobby
+    if (room.empty) return showEmpty('room', room.message ?? 'This table was not found.');
+    document.title = GAME_NAME;
+    return run(String(room.id), null, room.config, [], room);
+  }
   const index = await get('games/index.json').then((x) => (Array.isArray(x) ? x : []), () => []);   // 404 before the first game
   const id = q.get('game') || latest(index);
   if (id == null) return showEmpty('none');
@@ -46,9 +58,14 @@ async function boot() {
   return run(String(id), base, config, index);
 }
 
-async function run(id, base, config, index) {
-  let entry = index.find((g) => String(g.id) === id);   // this game's line in index.json, if it has one
-  const start = initialState(config);
+async function run(id, base, config, index, room = null) {
+  // this game's line in index.json, if it has one; a room's game stands in one until "over" says who won
+  let entry = room ? { winner: null } : index.find((g) => String(g.id) === id);
+  let start = initialState(config);
+  if (room) {   // a room's config names the seats only: the roles known are your own and your allies'
+    const you = config.you;
+    for (const name of start.order) start.players[name].role = name === you?.name ? you.role : you?.allies?.[name] ?? null;
+  }
   const players = start.order.map((name) => start.players[name]);   // seat order, colours from PALETTE
 
   const events = [];      // every complete line of events.jsonl so far
@@ -65,12 +82,12 @@ async function run(id, base, config, index) {
   let live = false;       // the game is still being played
   let following = false;  // playback has caught up with a live game and now shows events as they arrive
   let wait = 0;           // while following: seconds until the next event may show
-  let skew = 0;           // server clock minus ours, when they clearly differ
+  let skew = room?.skew ?? 0;   // server clock minus ours, when they clearly differ
   let ahead = -Infinity;  // the largest sample of that difference so far
   let polls = 0;
 
   let speed = [1, 4, 16].includes(+q.get('speed')) ? +q.get('speed') : 1;
-  let reveal = q.get('reveal') === '1';
+  let reveal = !room && q.get('reveal') === '1';
   let skin = q.get('skin') === 'robots' ? 'robots' : 'villagers';
   let tod = ['day', 'night'].includes(q.get('tod')) ? q.get('tod') : null;
   let follow = q.get('follow') === '1';
@@ -90,14 +107,18 @@ async function run(id, base, config, index) {
     for (const line of lines.slice(linesRead)) {
       let ev;
       try { ev = JSON.parse(line); } catch { continue; }
-      if (typeof ev?.type !== 'string') continue;
-      times.push(Number.isFinite(ev.ts) ? ev.ts : times.at(-1) ?? 0);
-      events.push(ev);
-      playAt.push(events.length > 1 ? playAt.at(-1) + gapBefore(events.length - 1) : 0);
+      push(ev);
     }
     linesRead = Math.max(linesRead, lines.length);
     if (events.length > before) timeline = bands();
     return events.length - before;
+  }
+
+  function push(ev) {
+    if (typeof ev?.type !== 'string') return;
+    times.push(Number.isFinite(ev.ts) ? ev.ts : times.at(-1) ?? 0);
+    events.push(ev);
+    playAt.push(events.length > 1 ? playAt.at(-1) + gapBefore(events.length - 1) : 0);
   }
 
   // The least time that event i stays on stage before the next one, when following a live game.
@@ -176,7 +197,7 @@ async function run(id, base, config, index) {
     const end = status();
     ui.render({
       state, god: god(), locked: state.winner !== null, cursor, total: events.length, playing, speed, live,
-      atEdge: following && playing, timeline, now: gameTs(),
+      atEdge: following && playing, timeline, now: gameTs(), player: !!room && live,
       halt: !live && (end === 'aborted' || end === 'quiet') ? end : null,   // why it stopped without a winner
     });
   }
@@ -274,7 +295,7 @@ async function run(id, base, config, index) {
   addEventListener('pointerdown', unblockVoice);
   addEventListener('keydown', unblockVoice);
   function speak(ev) {
-    if (ev.type !== 'narration' || !ev.audio || !voiceOn || speed !== 1) return;
+    if (ev.type !== 'narration' || !ev.audio || !base || !voiceOn || speed !== 1) return;
     clips.push(base + ev.audio);
     if (voice.paused) nextClip();
   }
@@ -332,7 +353,10 @@ async function run(id, base, config, index) {
       live: goLive,
       speed(n) { speed = n; if (n !== 1) hushVoice(); call('setSpeed', n); render(); },
       voice(value) { voiceOn = value; if (!value) hushVoice(); },
-      reveal(value) { reveal = value; pushReveal(); ui.setGames(index, id, reveal); render(); },
+      reveal(value) {
+        if (room && live) return;   // no god view while the game is played
+        reveal = value; pushReveal(); if (!room) ui.setGames(index, id, reveal); render();
+      },
       skin(name) { skin = name; call('setSkin', name); },
       follow(value) { follow = value; call('setFollowSpeaker', value); },
       focus(name) { call('focus', name); },
@@ -346,7 +370,12 @@ async function run(id, base, config, index) {
       },
     },
   });
-  ui.setGames(index, id, reveal);
+  if (room) {
+    document.getElementById('app').classList.add('seat');
+    document.querySelector('.picker').hidden = true;
+    document.getElementById('reveal').hidden = true;
+    mountControls(document.getElementById('seat'), room);
+  } else ui.setGames(index, id, reveal);
 
   // ---------- the 3D scene ----------
 
@@ -379,9 +408,34 @@ async function run(id, base, config, index) {
 
   // ---------- start ----------
 
-  await pull();
-  live = status() === 'live';
-  const sceneLoaded = loadScene();
+  let sceneLoaded = loadScene();
+  if (room) {
+    live = true;
+    room.feed.onEvent((ev) => {
+      if (!live) return;
+      push(ev);
+      timeline = bands();
+      render();
+    });
+    room.feed.onRequest(() => { if (live) goLive(); });   // a vote needs the present on screen, not a moment behind
+    room.feed.onOver((m) => {   // the whole game, every secret included
+      live = false;
+      entry = { winner: m.winner };
+      start = initialState(m.config);   // its players carry "role" (the server's role string), not is_mafia / special_role
+      for (const p of m.config?.players ?? []) if (p.role && Object.hasOwn(start.players, p.name)) start.players[p.name].role = String(p.role);
+      for (const p of players) p.role = start.players[p.name]?.role ?? p.role;   // ui.js and the scene share these
+      events.length = times.length = playAt.length = 0;
+      m.events.forEach(push);
+      timeline = bands();
+      document.getElementById('reveal').hidden = false;
+      scene = NO_SCENE;   // the village is rebuilt with the real roles
+      seek(events.length);
+      sceneLoaded = sceneLoaded.then(loadScene);
+    });
+  } else {
+    await pull();
+    live = status() === 'live';
+  }
   requestAnimationFrame(loop);
   // Animation frames ignore a fast-forwarded clock (headless Chrome's --virtual-time-budget) but
   // timers follow it, so this second, slower beat lets a screenshot catch a replay mid-game.
@@ -398,7 +452,7 @@ async function run(id, base, config, index) {
   else if (live) goLive();
   else seek(0);
   if (q.get('card')) ui.openCard(q.get('card'), { focus: false });
-  if (live) setTimeout(poll, POLL_MS);
+  if (live && !room) setTimeout(poll, POLL_MS);
 
   if (at === null && !live) {   // a finished game replays from the start
     await Promise.race([sceneLoaded, sleep(SCENE_WAIT_MS)]);

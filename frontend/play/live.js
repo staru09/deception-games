@@ -5,6 +5,7 @@
 //   live.onEvent(cb) onRequest(cb) onRequestDone(cb) onOver(cb)   // what came before is handed over too
 //   live.onRefused(cb)                         // after the start: refused, cb(reason); no more retries
 //   live.answer(id, value) -> false when offline
+//   live.say(text) -> false when offline; onSaid(cb) gets the server's verdict, cb(ok)   (Mafia chat)
 //
 // It reconnects after 1, 2, 4 … 15 s. Every connection replays the stream from the start, so events
 // are told apart by their position in it and each reaches onEvent once. A refusal ends it: the server
@@ -22,7 +23,7 @@ export function connectRoom(roomId, {
 } = {}) {
   const events = [];
   let open = null, over = null, ws = null, tries = 0, ended = false, live = null;
-  const subs = { event: [], request: [], done: [], over: [], refused: [] };
+  const subs = { event: [], request: [], done: [], over: [], refused: [], said: [] };
   const emit = (k, x) => subs[k].forEach((cb) => cb(x));
 
   return new Promise((resolve, reject) => {
@@ -34,7 +35,7 @@ export function connectRoom(roomId, {
         let m;
         try { m = JSON.parse(e.data); } catch { return; }
         if (m.type === 'start') {
-          if (!live) resolve(live = { config: m.config, you: m.you ?? null, onEvent, onRequest, onRequestDone, onOver, onRefused, answer });
+          if (!live) resolve(live = { config: m.config, you: m.you ?? null, onEvent, onRequest, onRequestDone, onOver, onRefused, answer, onSaid, say });
           else if (open) { const id = open.id; open = null; emit('done', id); }
         } else if (m.type === 'event') {
           if (++pos > events.length) { events.push(m.event); emit('event', m.event); }
@@ -43,6 +44,8 @@ export function connectRoom(roomId, {
         } else if (m.type === 'request_done') {
           if (open?.id === m.id) open = null;
           emit('done', m.id);
+        } else if (m.type === 'said') {
+          emit('said', m.ok === true);
         } else if (m.type === 'over') {
           if (!over) { over = m; ended = true; open = null; emit('over', m); }
         } else if (m.type === 'room' && m.room?.status === 'cancelled') {
@@ -70,6 +73,12 @@ export function connectRoom(roomId, {
     function answer(id, value) {
       if (ws?.readyState !== 1) return false;   // offline: the request comes again on reconnecting
       ws.send(JSON.stringify({ type: 'answer', id, answer: value }));
+      return true;
+    }
+    function onSaid(cb) { subs.said.push(cb); }
+    function say(text) {
+      if (ws?.readyState !== 1) return false;
+      ws.send(JSON.stringify({ type: 'say', text }));
       return true;
     }
     connect();
