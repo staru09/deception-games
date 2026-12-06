@@ -2,6 +2,7 @@
 the game in a daemon thread of this process, and the records. Mixed games live in <game>_mixed_games/."""
 import importlib
 import json
+import sys
 import threading
 import traceback
 from datetime import datetime, timezone
@@ -73,8 +74,7 @@ class Runner:
                                        "user_id": seat.user_id, "model": seat.model, "role": seat.role,
                                        "name": name, "taken_over": False}, "room_id,seat_no")
 
-        hub = self.hubs[room.id] = GameHub(game, config, self.loop)
-        self.names[room.id] = {seat.user_id: name for name, seat in seat_of.items() if seat.kind == PERSON}
+        hub = GameHub(game, config, self.loop)
         timeouts = {"choice": s["senate_choice_s"], "say": s["senate_say_s"]}
         seats = {name: PersonSeat(name, hub.channel(name).ask, timeouts, self._takeover(room, seat, name, game_dir),
                                   Logger(name, game_dir))
@@ -93,15 +93,22 @@ class Runner:
             except Exception:
                 with open(game_dir / "console.txt", "a") as f:
                     f.write(traceback.format_exc())
-            finally:
-                run.finish_game(root, game_id, winner)
-                end_game(record_id, winner, None, game_dir)
+            finally:  # each step runs even if one before it fails: players must always get "over"
                 status = "cancelled" if winner == run.ABORTED else "finished"
-                records().upsert("rooms", {"id": room.id, "status": status, "ended_at": _now()}, "id")
-                self.rooms.finish(room.id, status)  # before the hub's "over", so a player who reads it sees the room ended
-                hub.end(winner)
+                for step in (lambda: run.finish_game(root, game_id, winner),
+                             lambda: end_game(record_id, winner, None, game_dir),
+                             lambda: records().upsert("rooms", {"id": room.id, "status": status, "ended_at": _now()}, "id"),
+                             lambda: self.rooms.finish(room.id, status),  # before "over": a player who reads it sees the room ended
+                             lambda: hub.end(winner)):
+                    try:
+                        step()
+                    except Exception:
+                        traceback.print_exc()
 
         threading.Thread(target=play, name=f"room-{room.id}", daemon=True).start()
+        # registered last, on the loop: a socket never finds a hub whose game did not start, and misses no event
+        self.hubs[room.id] = hub
+        self.names[room.id] = {seat.user_id: name for name, seat in seat_of.items() if seat.kind == PERSON}
 
     def _takeover(self, room, seat, name, game_dir):
         def takeover():  # admin-only record: the seat is an agent from here on
@@ -116,11 +123,15 @@ class Runner:
         for game in MIXED_GAMES:
             root = mixed_dir(game)
             index = root / "index.json"
-            for entry in json.loads(index.read_text()) if index.exists() else []:
-                if entry.get("winner") is not None:
-                    continue
-                run.finish_game(root, entry["id"], run.ABORTED)
-                if entry.get("record_id"):
-                    end_game(entry["record_id"], run.ABORTED, "server_restart", root / entry["id"])
-                if entry.get("room"):
-                    records().upsert("rooms", {"id": entry["room"], "status": "cancelled", "ended_at": _now()}, "id")
+            try:
+                for entry in json.loads(index.read_text()) if index.exists() else []:
+                    if entry.get("winner") is not None:
+                        continue
+                    run.finish_game(root, entry["id"], run.ABORTED)
+                    if entry.get("record_id"):
+                        end_game(entry["record_id"], run.ABORTED, "server_restart", root / entry["id"])
+                    if entry.get("room"):
+                        records().upsert("rooms", {"id": entry["room"], "status": "cancelled", "ended_at": _now()}, "id")
+            except Exception:  # a broken index must not keep the server from starting
+                print(f"runner: could not mark the unfinished games in {index} aborted", file=sys.stderr)
+                traceback.print_exc()

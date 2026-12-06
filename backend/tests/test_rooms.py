@@ -222,3 +222,13 @@ def test_finish_only_from_running():
     rooms.cancel(r.id, HOST)
     rooms.finish(r.id, "finished")
     assert r.status == "cancelled"
+
+
+def test_one_seat_per_user():  # the runner maps each user id to one in-game name
+    rooms = Rooms()
+    r = rooms.create("senate", HOST)
+    rooms.set_seats(r.id, HOST, [{"kind": "person"}] * 3 + [{"kind": "agent"}] * 2)
+    for user in (person(1), person(1), HOST):
+        rooms.join(r.invite, user)
+    rooms.set_seats(r.id, HOST, [{"kind": "person"}] * 5)
+    assert sorted(s.user_id for s in r.seats if s.user_id) == ["h", "u1"]

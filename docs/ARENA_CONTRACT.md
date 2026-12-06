@@ -319,7 +319,7 @@ own, or for an unknown room. A seated player's viewer is their in-game name; any
 is a spectator. Server messages:
 
 - `{"type": "room", "room": view}`: on connecting and on every lobby change (polled, ≤ 0.5 s late).
-  The socket closes when the lobby is cancelled.
+  The server closes the socket (code 1000) when the lobby is cancelled.
 - Once the game runs: `{"type": "start", "config": player_config(game, config, viewer), "you":
   <name> | null}`; then every event so far, then each new one, as `{"type": "event", "event":
   redact(game, event, viewer, config)}` (events the viewer may not see are left out; a stream is
@@ -333,5 +333,5 @@ is a spectator. Server messages:
   [{"name", "role"}]}}` (no models, no seat kinds, no pacing).
 
 Client messages: `{"type": "answer", "id", "answer"}`, applied only to the sender's own seat's open
-request with that id, before its deadline, once. Anything else is ignored. No message on the
+request with that id, before its deadline, once. Anything else is ignored, as is any message over 4 KB. No message on the
 socket names a seat's kind, model, account or email, nor a timeout or a takeover.

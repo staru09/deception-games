@@ -1,6 +1,7 @@
 """The arena's web app: the static site, sign-in, the admin API, and rooms with their live games."""
 import asyncio
 import mimetypes
+import traceback
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -37,7 +38,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async def expire():
             while True:
                 await asyncio.sleep(EXPIRE_EVERY_S)
-                app.state.rooms.expire()
+                try:
+                    app.state.rooms.expire()
+                except Exception:  # keep expiring later ones
+                    traceback.print_exc()
         task = asyncio.create_task(expire())
         yield
         task.cancel()

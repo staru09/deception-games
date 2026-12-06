@@ -87,8 +87,8 @@ def events(messages):
     return [m["event"] for m in messages if m["type"] == "event"]
 
 
-@pytest.fixture
-def two_people_game(client):
+def play_game(client):
+    """ana and ben play a room to the end, cy watches; returns every message each got."""
     rid, ana, ben = senate_room(client)
     cy = login(client, "cy")  # signed in, not seated: a spectator
     out = {"ana": [], "ben": [], "cy": []}
@@ -100,7 +100,35 @@ def two_people_game(client):
         for t in threads:
             t.join(60)
             assert not t.is_alive(), "the game did not end"
-    return client, rid, ana, out
+    return rid, ana, out
+
+
+@pytest.fixture
+def two_people_game(client):
+    return client, *play_game(client)
+
+
+def test_bookkeeping_failure_still_ends_the_room(client, monkeypatch):
+    def broken(*args):
+        raise OSError("disk full")
+    monkeypatch.setattr("arena.run.finish_game", broken)
+    rid, ana, out = play_game(client)
+    assert all(out[name][-1]["type"] == "over" for name in out)
+    assert api(client, ana, "GET", f"/api/rooms/{rid}").json()["status"] == "finished"
+
+
+def test_expire_task_survives_an_error(client, monkeypatch):
+    calls = []
+
+    def expire(self):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+    monkeypatch.setattr("web.app.EXPIRE_EVERY_S", 0.01)
+    monkeypatch.setattr("web.rooms.Rooms.expire", expire)
+    with TestClient(create_app(), base_url=ORIGIN):
+        time.sleep(0.3)
+    assert len(calls) >= 2
 
 
 def test_two_people_play_senate(two_people_game):
@@ -163,6 +191,7 @@ def test_answer_for_other_seat_refused(client):
         ben_ws.send_json({"type": "answer", "id": request["id"], "answer": "x"})
         ben_ws.send_json({"type": "nonsense"})
         ben_ws.send_text("not json")
+        ws.send_json({"type": "answer", "id": request["id"], "answer": "x", "pad": "y" * 5000})  # too big: unread
         time.sleep(0.3)
         channel = client.app.state.runner.hub(rid).channel(me)
         assert (channel.open() or {}).get("id") == request["id"]
@@ -180,6 +209,10 @@ def test_startup_marks_unfinished_mixed_games_aborted(client, tmp_path, monkeypa
         (root / "index.json").write_text(json.dumps([
             {"id": "0001", "winner": None, "room": "r1", "record_id": "11111111-1111-1111-1111-111111111111"},
             {"id": "0002", "winner": "loyalists", "room": "r2", "record_id": "22222222-2222-2222-2222-222222222222"}]))
+        (tmp_path / "poker_mixed_games").mkdir()
+        (tmp_path / "poker_mixed_games" / "index.json").write_text("{corrupt")
+        (tmp_path / "mafia_mixed_games").mkdir()
+        (tmp_path / "mafia_mixed_games" / "index.json").write_text(json.dumps([{"id": "0001", "winner": None}]))
         monkeypatch.setenv("SUPABASE_URL", fake.url)
         monkeypatch.setenv("SUPABASE_SERVICE_KEY", "key")
         records.reset()
@@ -189,6 +222,7 @@ def test_startup_marks_unfinished_mixed_games_aborted(client, tmp_path, monkeypa
         assert records.records().flush(10)
         index = json.loads((root / "index.json").read_text())
         assert [g["winner"] for g in index] == ["aborted", "loyalists"]
+        assert json.loads((tmp_path / "mafia_mixed_games" / "index.json").read_text())[0]["winner"] == "aborted"
         games = fake.rows("games")
         assert [(g["id"], g["winner"]) for g in games] == [("11111111-1111-1111-1111-111111111111", "aborted")]
         assert {"id": "r1", "status": "cancelled"}.items() <= fake.rows("rooms")[0].items()
@@ -213,3 +247,8 @@ def test_ws_requires_session_and_origin(client):
         assert m["type"] == "room" and m["room"]["id"] == rid
         api(client, ana, "PUT", f"/api/rooms/{rid}/settings", {"hands": 7})  # a lobby change is pushed
         assert ws.receive_json()["room"]["settings"]["hands"] == 7
+        api(client, ana, "POST", f"/api/rooms/{rid}/cancel")
+        assert ws.receive_json()["room"]["status"] == "cancelled"
+        with pytest.raises(WebSocketDisconnect) as closed:  # closed cleanly by the server
+            ws.receive_json()
+        assert closed.value.code == 1000

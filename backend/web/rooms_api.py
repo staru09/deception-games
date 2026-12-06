@@ -1,6 +1,8 @@
 """Rooms over HTTP, and the room socket (docs/ARENA_CONTRACT.md §8). The rules are in rooms.py."""
 import asyncio
 import json
+import traceback
+from contextlib import suppress
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
@@ -10,6 +12,7 @@ from .auth import COOKIE, User, current_user, own_origin, post_guard, read_sessi
 from .rooms import RoomError, view
 from .runner import PLAYABLE
 
+MAX_CLIENT_BYTES = 4096  # a client message over this is ignored unread
 LOBBY_POLL_S = 0.5  # ponytail: sockets poll the room in the lobby; push on change if many lobbies wait
 router = APIRouter()
 guard = [Depends(post_guard)]
@@ -125,11 +128,19 @@ async def room_socket(ws: WebSocket, room_id: str):
     await ws.accept()
     tasks = [asyncio.create_task(_listen(ws, state.runner, room_id, user)),
              asyncio.create_task(_stream(ws, state, room, user))]
+    for task in tasks:
+        task.add_done_callback(_retrieve)
     try:
         await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-    finally:
+    finally:  # nothing awaited after this: the handler may itself be being cancelled
         for task in tasks:
             task.cancel()
+
+
+def _retrieve(task):
+    """Reads a finished task's exception, so none is logged as never retrieved; logs the unexpected ones."""
+    if not task.cancelled() and (error := task.exception()) and not isinstance(error, WebSocketDisconnect):
+        traceback.print_exception(error)
 
 
 async def _listen(ws, runner, room_id, user):
@@ -138,8 +149,11 @@ async def _listen(ws, runner, room_id, user):
         message = await ws.receive()
         if message["type"] == "websocket.disconnect":
             return
+        text = message.get("text") or ""
+        if len(text.encode()) > MAX_CLIENT_BYTES:
+            continue
         try:
-            data = json.loads(message.get("text") or "")
+            data = json.loads(text)
         except ValueError:
             continue
         hub, viewer = runner.hub(room_id), runner.viewer(room_id, user)
@@ -158,6 +172,8 @@ async def _stream(ws, state, room, user):
                 await ws.send_text(now)
                 last = now
             if status == "cancelled":
+                with suppress(RuntimeError):  # the client may be gone already
+                    await ws.close()
                 return
             await asyncio.sleep(LOBBY_POLL_S)
         queue = hub.subscribe(state.runner.viewer(room.id, user))
