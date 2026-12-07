@@ -331,6 +331,7 @@ async function run(id, base, config, index, room = null) {
     initial: { skin, follow, voice: q.get('voice') !== '0', sheet: q.get('sheet') === 'open' },
     on: {
       toggle() {
+        if (room && live) return;   // a live table has no playback: it always shows the present
         if (playing) { playing = false; following = false; hushVoice(); }   // on resume it plays on from here; LIVE jumps to the present
         else {
           if (!live && cursor === events.length) seek(0);   // replay
@@ -339,6 +340,7 @@ async function run(id, base, config, index, room = null) {
         render();
       },
       step(dir) {
+        if (room && live) return;
         playing = false;
         if (dir < 0) return seek(cursor - 1);
         following = false;
@@ -348,7 +350,7 @@ async function run(id, base, config, index, room = null) {
         render();
         ui.announce(ev);
       },
-      scrub(to) { dragging = true; seek(to); },
+      scrub(to) { if (room && live) return; dragging = true; seek(to); },
       scrubEnd() { dragging = false; },
       live: goLive,
       speed(n) { speed = n; if (n !== 1) hushVoice(); call('setSpeed', n); render(); },
@@ -411,6 +413,7 @@ async function run(id, base, config, index, room = null) {
   let sceneLoaded = loadScene();
   if (room) {
     live = true;
+    document.getElementById('app').classList.add('live-room');   // hides the timeline until "over"
     room.feed.onEvent((ev) => {
       if (!live) return;
       push(ev);
@@ -420,6 +423,7 @@ async function run(id, base, config, index, room = null) {
     room.feed.onRequest(() => { if (live) goLive(); });   // a vote needs the present on screen, not a moment behind
     room.feed.onOver((m) => {   // the whole game, every secret included
       live = false;
+      document.getElementById('app').classList.remove('live-room');   // now an archived game: playback is back
       entry = { winner: m.winner };
       start = initialState(m.config);   // its players carry "role" (the server's role string), not is_mafia / special_role
       for (const p of m.config?.players ?? []) if (p.role && Object.hasOwn(start.players, p.name)) start.players[p.name].role = String(p.role);

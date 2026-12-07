@@ -64,7 +64,7 @@ export function mountControls(el, game) {
   box.maxLength = CHAT_CHARS;
   box.rows = 2;
   box.setAttribute('aria-label', 'Your chat line');
-  const go = h('button', 'pill send', 'Send');
+  const go = h('button', 'send', 'Send');
   go.type = 'button';
   const why = h('p', 'situation');
   why.setAttribute('role', 'status');
@@ -76,8 +76,10 @@ export function mountControls(el, game) {
       h('p', null, GOAL[me.role] ?? TOWN_GOAL),
       allies.length ? h('p', 'allies', 'The other mafia: ', ...allies.flatMap((name, i) => [i ? ', ' : null, h('b', null, name)])) : null,
       notes),
-    h('div', 'ask', h('p', 'wait', 'Waiting for the next vote…')),
-    h('div', 'talk', why, box, h('div', 'options', go)));
+    h('div', 'ask', h('p', 'wait', 'Waiting for the next vote…')));
+  // the chat box sits under the chat thread, in the side panel, when the page has one
+  const talk = h('div', 'talk chat-talk', why, box, h('div', 'options', go));
+  (document.getElementById('chat') ?? el).append(talk);
   const ask = el.querySelector('.ask');
 
   // ---- the chat box: open only when this seat may talk ----
