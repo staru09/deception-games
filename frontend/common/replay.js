@@ -215,16 +215,18 @@ export async function startReplay({ game, controls, init, apply, render, godLabe
     if (b.dataset.speed) { speed = +b.dataset.speed; return draw(); }
     ({ back, play: toggle, fwd, live: goLive })[b.dataset.a]?.();
   });
-  scrub.addEventListener('input', () => seek(+scrub.value));
+  scrub.addEventListener('input', () => { if (!locked()) seek(+scrub.value); });
   godBox.addEventListener('change', () => { god = godBox.checked; seek(cursor); });
+  const locked = () => !!feed && live;   // a live table has no playback: it always shows the present
   addEventListener('keydown', (e) => {
-    if (e.target.closest?.('input, select, textarea, button') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (locked() || e.target.closest?.('input, select, textarea, button') || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === ' ') { e.preventDefault(); toggle(); }
     else if (e.key === 'ArrowLeft') back();
     else if (e.key === 'ArrowRight') fwd();
   });
 
   function toggle() {
+    if (locked()) return;
     if (playing) { playing = following = false; }
     else {
       if (cursor === events.length && !live) seek(0);   // replay from the start
@@ -233,12 +235,14 @@ export async function startReplay({ game, controls, init, apply, render, godLabe
     draw();
   }
   function back() {
+    if (locked()) return;
     playing = false;
     let j = cursor - 1;
     while (j > 0 && !visible(events[j])) j--;
     seek(Math.max(j, 0));
   }
   function fwd() {
+    if (locked()) return;
     playing = following = false;
     while (cursor < events.length && !visible(step()));
     wait = gapTo(cursor);
@@ -246,6 +250,7 @@ export async function startReplay({ game, controls, init, apply, render, godLabe
   }
 
   function draw() {
+    controls.hidden = locked();   // the playback bar comes back once the game is over (an archived game)
     scrub.max = events.length;
     scrub.value = cursor;
     $('.rp-pos').textContent = `${cursor} / ${events.length}`;
@@ -261,7 +266,7 @@ export async function startReplay({ game, controls, init, apply, render, godLabe
     const played = fired;
     fired = [];
     render(state, { god, player: !!feed && live, cursor, total: events.length, live, following, playing, speed, fired: played,
-      events, config, id, halt, seek: (i) => { playing = false; seek(i); } });
+      events, config, id, halt, seek: (i) => { if (locked()) return; playing = false; seek(i); } });
   }
 
   // ---------- start ----------
