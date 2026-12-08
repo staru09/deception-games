@@ -9,7 +9,7 @@ Below, `arena.example.org` stands for your host.
 2. Open the SQL editor and run `supabase/migrations/0001_arena.sql`.
 3. Go to Authentication, Providers. Enable Google (step 2 gives you its client id and secret). Turn every other provider off, Email included: only a Google account can be an admin.
 4. Go to Authentication, URL Configuration. Set the Site URL to `https://arena.example.org/auth/signin.html`. Add the redirect URL `https://arena.example.org/auth/signin.html**`: the `**` lets the `?next=` of an invite link through, so an invitee who signs in lands at the table.
-5. From Project Settings, API, note the project URL, the anon key, the service key and the JWT secret.
+5. From Project Settings, API Keys, note the project URL, the publishable key (`sb_publishable_…`, goes in `SUPABASE_ANON_KEY`) and the secret key (`sb_secret_…`, goes in `SUPABASE_SERVICE_KEY`). Legacy anon and service_role keys also work. `SUPABASE_JWT_SECRET` is only needed for a project that still signs with the legacy JWT secret.
 
 The browser learns the project URL and anon key from `/api/config`. It uses them for sign-in only. The service key stays on the server.
 

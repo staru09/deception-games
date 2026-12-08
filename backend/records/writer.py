@@ -18,7 +18,9 @@ class Records:
         if not self.enabled:
             return
         self.url, self.flush_s, self.batch = url.rstrip("/"), flush_s, batch
-        self.headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+        self.headers = {"apikey": service_key}
+        if not service_key.startswith("sb_"):  # a legacy JWT key also goes as Bearer; sb_secret_ keys must not
+            self.headers["Authorization"] = f"Bearer {service_key}"
         self._queue = collections.deque()  # FIFO, so an end update never overtakes its start
         self._pending = 0  # queued or being sent
         self._cond = threading.Condition()
