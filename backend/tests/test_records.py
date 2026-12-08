@@ -89,6 +89,20 @@ def test_batches_and_headers(fake):
     assert headers["apikey"] == "key" and headers["Authorization"] == "Bearer key"
 
 
+def test_one_request_never_upserts_a_key_twice(fake):
+    # Postgres refuses an upsert that touches one row twice (21000), e.g. a sign-in then a consent
+    writer = make(fake)
+    writer.upsert("profiles", {"id": "u1", "name": "a"}, "id")
+    writer.upsert("profiles", {"id": "u2", "name": "b"}, "id")
+    writer.upsert("profiles", {"id": "u1", "name": "c"}, "id")
+    writer.upsert("seats", {"room_id": "r", "seat_no": 0, "role": "x"}, "room_id,seat_no")
+    writer.upsert("seats", {"room_id": "r", "seat_no": 1, "role": "y"}, "room_id,seat_no")
+    assert writer.flush(5)
+    batches = [[r["id"] for r in json.loads(b)] for p, _, b in fake.requests if p.startswith("/rest/v1/profiles")]
+    assert batches == [["u1", "u2"], ["u1"]]  # in order, the repeat in a later request
+    assert [len(json.loads(b)) for p, _, b in fake.requests if p.startswith("/rest/v1/seats")] == [2]
+
+
 @pytest.mark.parametrize("fake", [{"statuses": [503, 503]}], indirect=True)
 def test_retries_until_accepted(fake, monkeypatch):
     monkeypatch.setattr("records.writer.BACKOFF_START_S", 0.05)

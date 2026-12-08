@@ -59,9 +59,13 @@ class Records:
             with self._cond:  # take the head and the rows after it that go in the same request
                 key, payload = self._queue.popleft()
                 taken = [payload]
+                # an upsert may not touch one row twice (Postgres 21000): a repeated key waits for the next request
+                row_key = (lambda row: tuple(row.get(c) for c in key[2].split(","))) if key[0] == "upsert" else id
+                seen = {row_key(payload)}
                 while key[0] != "upload" and self._queue and len(taken) < self.batch \
-                        and self._queue[0][0] == key:
+                        and self._queue[0][0] == key and row_key(self._queue[0][1]) not in seen:
                     taken.append(self._queue.popleft()[1])
+                    seen.add(row_key(taken[-1]))
             delay = BACKOFF_START_S
             while not self._send(key, taken):
                 time.sleep(delay)
