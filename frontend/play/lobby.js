@@ -116,18 +116,21 @@ async function roomPage(user) {
     const edit = (i, change) => send('/seats', 'PUT', { seats: plain(view.seats).map((s, j) => (j === i ? { ...s, ...change } : s)) });
     const cards = view.seats.map((s, i) => {
       const person = s.kind === 'person';
-      return h('div', { class: `seat-card ${person ? (s.user_id ? (s.ready ? 'ok' : 'wait') : 'open') : 'bot'}` },
+      const state = person ? (s.user_id ? (s.ready ? 'ok' : 'wait') : 'open') : 'bot';
+      return h('div', { class: `seat-card ${state}` },
         h('span', { class: 'seat-no' }, i + 1),
         h('div', { class: 'seat-who' },
-          h('b', {}, person ? (s.user_name || 'Open seat') : 'AI agent'),
-          person ? h('span', { class: 'muted small' }, s.user_id ? (s.ready ? 'Ready' : 'Not ready yet') : 'Waiting for a player') : modelSelect(s.model, (m) => edit(i, { model: m }))),
+          person
+            ? [h('b', { class: 'seat-name' }, s.user_name || 'Open seat'),
+               h('span', { class: 'seat-badge' }, s.user_id ? (s.ready ? 'Ready' : 'Not ready') : 'Open')]
+            : [h('b', { class: 'seat-name' }, 'AI'), modelSelect(s.model, (m) => edit(i, { model: m }))]),
         h('div', { class: 'seat-ctl' },
           h('select', { 'aria-label': `Seat ${i + 1} type`, onchange: (e) => edit(i, { kind: e.target.value, model: e.target.value === 'agent' ? view.settings.default_model : undefined }) },
             ['person', 'agent'].map((k) => h('option', { value: k, selected: k === s.kind }, k === 'person' ? 'Person' : 'Agent'))),
           user.is_admin && ROLES[view.game] ? h('select', { 'aria-label': `Seat ${i + 1} role`, onchange: (e) => edit(i, { role: e.target.value || undefined }) },
             h('option', { value: '' }, 'Any role'), ROLES[view.game].map((r) => h('option', { value: r, selected: r === s.role }, r))) : null,
           s.user_id && s.user_id !== user.id ? h('button', { type: 'button', class: 'btn danger', onclick: () => send('/kick', 'POST', { seat_no: s.seat_no }) }, 'Kick') : null,
-          view.seats.length > g.min ? h('button', { type: 'button', class: 'btn', 'aria-label': `Remove seat ${i + 1}`, onclick: () => send('/seats', 'PUT', { seats: plain(view.seats).filter((_, j) => j !== i) }) }, '×') : null));
+          view.seats.length > g.min ? h('button', { type: 'button', class: 'btn seat-rm', 'aria-label': `Remove seat ${i + 1}`, onclick: () => send('/seats', 'PUT', { seats: plain(view.seats).filter((_, j) => j !== i) }) }, '×') : null));
     });
     if (view.seats.length < g.max) cards.push(h('button', { type: 'button', class: 'seat-card add', onclick: () => addSeat(view) }, '+ Add a seat'));
     return cards;

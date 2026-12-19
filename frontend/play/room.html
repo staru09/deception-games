@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Play · Deception Arena</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../common/arena.css">
@@ -11,12 +12,16 @@
 </head>
 <body class="page" data-page="room">
 <header id="top"></header>
-<main class="wide">
-  <h1 id="title">Table</h1>
-  <p class="summary" id="summary" role="status"></p>
+<main class="wide room-main">
+  <div class="room-head">
+    <h1 id="title">Table</h1>
+    <p class="summary" id="summary" role="status"></p>
+  </div>
   <div class="lobby-grid">
-    <section class="glass card-in">
-      <h2>Seats</h2>
+    <section class="glass card-in seats-panel">
+      <div class="between seats-head">
+        <h2>Seats</h2>
+      </div>
       <div class="table" id="table"></div>
     </section>
     <aside class="stack" id="host" hidden>
