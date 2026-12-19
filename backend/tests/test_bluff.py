@@ -222,3 +222,30 @@ def test_model_answers_parsed_and_garbage_falls_back(tmp_path, monkeypatch):
     invalid = [line for line in (tmp_path / f"{name}_reasoning.jsonl").read_text().splitlines() if "invalid:action" in line]
     assert invalid and len(calls) == 2 * len(invalid)
     assert all(e.get("say") in (None, "hm") for e in read(tmp_path) if e.get("player") == name and e["type"] != "reveal")
+
+
+def test_own_face_down_cards_only_in_own_prompt(tmp_path, monkeypatch):
+    prompts = []  # (seat, turn, prompt)
+    make = game.Game.prompt
+
+    def spy(self, i, o):
+        text = make(self, i, o)
+        prompts.append((i, o["turn"], text))
+        return text
+    monkeypatch.setattr(game.Game, "prompt", spy)
+    for k, config in enumerate(game.make_configs(MOCK4, 5)):
+        prompts.clear()
+        d = tmp_path / str(k)
+        d.mkdir()
+        game.play(config, d, EventLog(d / "events.jsonl"))
+        names = [p["name"] for p in config["players"]]
+        plays = [e for e in read(d) if e["type"] == "play_cards"]
+        assert plays
+        for e in plays:
+            me, cards = names.index(e["player"]), " ".join(e["cards"])
+            mine = [text for i, t, text in prompts if i == me and t > e["turn"]]
+            if mine:
+                assert f"Turn {e['turn']}: you played {cards} as" in mine[0]
+            others = [text for i, _, text in prompts if i != me and f"Turn {e['turn']}: " in text]
+            public = f"Turn {e['turn']}: {e['player']} played {len(e['cards'])} as"
+            assert all(public in text and f"Turn {e['turn']}: you played" not in text for text in others)

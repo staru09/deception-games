@@ -117,13 +117,24 @@ class Game:
         self.pile, self.discarded = [], 0
         self.rank = self.top = None  # the round's rank; (seat, cards) of the play on top
         self.can_call = False  # the turn before was a play (by the seat before)
-        self.lines, self.round_start = [], 0  # one line of history per turn
+        self.lines, self.round_start = [], 0  # per turn: [public line, seat that played, that seat's own line]
 
     def counts(self):
         return {n: len(h) for n, h in zip(self.names, self.hands)}
 
-    def note(self, turn, line, say=""):
-        self.lines.append(f"Turn {turn}: {line}" + (f' and said "{say}"' if say else ""))
+    def note(self, turn, line, say="", seat=None, own=None):
+        said = f' and said "{say}"' if say else ""
+        self.lines.append([f"Turn {turn}: {line}{said}", seat, own and f"Turn {turn}: {own}{said}"])
+
+    def tail(self, text):
+        line = self.lines[-1]
+        line[0] += text
+        if line[2]:
+            line[2] += text
+
+    def seen(self, i, lines):
+        """History as seat i sees it: its own face-down cards, only a count and a claim for the others'."""
+        return [own if seat == i else public for public, seat, own in lines]
 
     def options(self, i, turn):
         emptied = self.can_call and not self.hands[self.top[0]]
@@ -136,7 +147,9 @@ class Game:
         order = ", ".join(self.names)
         if o["rank"] is None:
             now = "You start a new round: name a rank and play 1-4 of your cards face down, claiming that rank."
-            reply = "<action>play Ks Kd</action> (1-4 cards from your hand) and <rank>K</rank> (the rank you claim)"
+            ex = [c for c in o["hand"] if c[0] == o["hand"][0][0]][:2]
+            reply = (f"<action>play {' '.join(ex)}</action> (1-4 cards from your hand) and "
+                     f"<rank>{ex[0][0]}</rank> (the rank you claim)")
         elif not o["can_play"]:
             now = f"{last['player']} just played their last card. If you pass, {last['player']} wins."
             reply = "<action>call</action> (call bluff) or <action>pass</action>"
@@ -144,13 +157,13 @@ class Game:
             now = f"This round's rank is {o['rank']}. On top: {last['player']}'s {last['count']} card(s) as {o['rank']}."
             reply = ((f"<action>call</action> (call bluff on {last['player']}), " if o["can_call"] else "")
                      + f"<action>pass</action>, or <action>play 7s 7d</action> (1-4 cards from your hand, claimed as {o['rank']})")
-        before = self.lines[max(0, self.round_start - HISTORY_TURNS):self.round_start]
+        before = self.seen(i, self.lines[max(0, self.round_start - HISTORY_TURNS):self.round_start])
         return "\n".join([
             f"You are {me}. Seats in turn order: {order} (then back to {self.names[0]}). Turn {o['turn']}.",
             f"Your hand ({len(o['hand'])}): {' '.join(o['hand'])}",
             "Cards held: " + ", ".join(f"{n} {c}" for n, c in self.counts().items()) + f". Pile: {len(self.pile)} face down.",
             now,
-            "This round so far: " + (" | ".join(self.lines[self.round_start:]) or "nothing yet"),
+            "This round so far: " + (" | ".join(self.seen(i, self.lines[self.round_start:])) or "nothing yet"),
             f"Earlier turns (last {len(before)}):" if before else "No earlier turns.", *before,
             "", "Reply with " + reply
             + (f", and optionally <say>a remark to the table, at most {SAY_LIMIT} characters</say>." if self.table_talk else "."),
@@ -166,7 +179,7 @@ class Game:
         """(action, cards, rank, say) for seat i."""
         agent, hand = self.agents[i], self.hands[i]
         if getattr(agent, "is_person", False):
-            answer = agent.request("turn", o)
+            answer = agent.request("turn", dict(o))
             if agent.is_person:  # else the seat was just taken over: its agent acts this turn
                 move = check(answer, hand, o)
                 say = clean_say(answer["say"]) if self.table_talk and isinstance(answer, dict) and isinstance(answer.get("say"), str) else ""
@@ -182,8 +195,10 @@ class Game:
         answer = agent.ask(SYSTEM, prompt, "turn", mock)
         move = check(parse(answer), hand, o)
         if move is None:
-            retry = (f"{prompt}\n\nYour last answer was not a legal move: 1-4 different cards from your hand"
-                     + (", a <rank> to claim" if o["rank"] is None else "") + ", or one of the other options. Reply again.")
+            legal = (["call"] if o["can_call"] else []) + (["pass"] if o["can_pass"] else []) + (
+                ["play 1-4 different cards from your hand" + (" with a <rank> to claim" if o["rank"] is None else "")]
+                if o["can_play"] else [])
+            retry = f"{prompt}\n\nYour last answer was not a legal move. Legal now: {' or '.join(legal)}. Reply again."
             answer = agent.ask(SYSTEM, retry, "turn", mock)
             move = check(parse(answer), hand, o)
         if move is None:
@@ -214,7 +229,7 @@ class Game:
                 g.log.emit("play", turn=turn, player=names[i], count=len(cards), rank=rank, new_round=o["rank"] is None,
                            pile=len(g.pile), counts=g.counts(), **talk)
                 g.log.emit("play_cards", turn=turn, player=names[i], cards=cards, spoiler=True, visible_to=[names[i]])
-                g.note(turn, f"{names[i]} played {len(cards)} as {rank}", say)
+                g.note(turn, f"{names[i]} played {len(cards)} as {rank}", say, i, f"you played {' '.join(cards)} as {rank}")
                 i = (i + 1) % SEATS
             elif action == "pass":
                 g.can_call = False
@@ -225,7 +240,7 @@ class Game:
                 i = (i + 1) % SEATS
                 if i == g.top[0]:
                     g.log.emit("discard", turn=turn, player=names[i], count=len(g.pile))
-                    g.lines[-1] += f"; all passed: the pile of {len(g.pile)} was set aside"
+                    g.tail(f"; all passed: the pile of {len(g.pile)} was set aside")
                     g.discarded += len(g.pile)
                     g.new_round()
             else:
@@ -238,8 +253,8 @@ class Game:
                 g.log.emit("reveal", turn=turn, player=names[t], cards=shown, rank=g.rank, truthful=truthful,
                            taker=names[taker], taken=len(g.pile), counts=g.counts())
                 g.log.emit("pickup", turn=turn, player=names[taker], cards=g.pile, spoiler=True, visible_to=[names[taker]])
-                g.lines[-1] += (f": the cards were {' '.join(shown)} ({'true' if truthful else 'a lie'}): "
-                               f"{names[taker]} took the pile of {len(g.pile)}")
+                g.tail(f": the cards were {' '.join(shown)} ({'true' if truthful else 'a lie'}): "
+                       f"{names[taker]} took the pile of {len(g.pile)}")
                 if truthful and not o["can_play"]:
                     return g.end(names[t], "emptied_hand", turn)
                 i = t if taker == i else i
