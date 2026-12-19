@@ -3,6 +3,7 @@ Runs turn-based arena games, every seat a model behind OpenRouter (or "mock", of
 
     python -m arena.run senate configurations/senate/experiment_6p.json --games 10 --parallel 3
     python -m arena.run poker configurations/poker/experiment.json --games 5   # duplicate: 5 pairs
+    python -m arena.run bluff configurations/bluff/experiment.json --games 3   # 4 seats
     python -m arena.run senate <table.json> --check                         # validate only
 
 Run it from backend/. Games go to backend/<game>_games (or $<GAME>_GAMES_DIR, e.g.
@@ -31,7 +32,7 @@ from llm_players.llm_constants import MOCK_MODEL_NAME, OPENROUTER_API_KEY_KEYWOR
 from records.games import end_game, event_sink, new_record_id, start_game
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-GAMES = {"senate": "senate.game", "poker": "poker.game", "mock": "arena.mockgame"}
+GAMES = {"senate": "senate.game", "poker": "poker.game", "bluff": "bluff.game", "mock": "arena.mockgame"}
 ABORTED = "aborted"
 STAGGER_SECONDS = 3  # between the starts of the first games of a parallel run
 LOCK = threading.RLock()  # game ids and index.json are shared by the games running in parallel

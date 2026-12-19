@@ -1,0 +1,6 @@
+{
+  "players": [{"model": "openai/gpt-4.1-mini"}, {"model": "openai/gpt-4.1-mini"},
+              {"model": "openai/gpt-4.1-mini"}, {"model": "openai/gpt-4.1-mini"}],
+  "table_talk": true,
+  "llm_defaults": {}
+}
