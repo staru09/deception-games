@@ -2,9 +2,9 @@
 
     python server.py [--port 8000] [--host 127.0.0.1]    serves web/app.py with uvicorn
 
-The routes are in web/; see docs/ARENA_CONTRACT.md §7. Data dirs, relative to backend/:
+The routes are in web/; see docs/ARENA_CONTRACT.md §8. Data dirs, relative to backend/:
 $LLMAFIA_GAMES_DIR (default ./autonomous_games) for Mafia and Misinformation Mafia,
-$SENATE_GAMES_DIR and $POKER_GAMES_DIR (see arena.run.data_dir). Launcher logs and records:
+$SENATE_GAMES_DIR, $POKER_GAMES_DIR and $BLUFF_GAMES_DIR (see arena.run.data_dir). Launcher logs and records:
 $ARENA_LAUNCHES_DIR (default ./launches).
 
 The games hold full prompts and reasoning traces and the API starts paid runs, so the server
@@ -62,6 +62,8 @@ GAMES = {
     "poker": {"title": "Poker", "sides": [], "roles": [],
               "description": "Two models play no-limit Texas Hold'em, in duplicate pairs that "
                              "cancel out the luck of the cards."},
+    "bluff": {"title": "Bluff", "sides": [], "roles": [],
+              "description": "Four players lie about the cards they put down; the next player may call bluff."},
 }
 MAX_GAMES = 50
 MAX_PARALLEL = 8
@@ -157,7 +159,7 @@ def summary(game):
     wins = dict.fromkeys(GAMES[game]["sides"], 0)
     for entry in finished:
         winner = entry["winner"]
-        if game == "poker":  # poker has no sides: count wins per model ("draw" stays "draw")
+        if game in ("poker", "bluff"):  # they have no sides: count wins per model ("draw" stays "draw")
             winner = (entry.get("seats") or {}).get(winner, winner)
         wins[winner] = wins.get(winner, 0) + 1
     costs = [run_cost(root / str(e["id"])) for e in finished

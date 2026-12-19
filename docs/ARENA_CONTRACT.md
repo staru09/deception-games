@@ -19,7 +19,7 @@ backend/
   autonomous_games/ Mafia + Misinformation Mafia data ($LLMAFIA_GAMES_DIR)
   senate_games/     Senate data   ($SENATE_GAMES_DIR)
   poker_games/      Poker data    ($POKER_GAMES_DIR)
-  <game>_mixed_games/  games of rooms with people (§8): senate, poker, mafia ($<GAME>_MIXED_GAMES_DIR)
+  <game>_mixed_games/  games of rooms with people (§9): senate, poker, bluff, mafia ($<GAME>_MIXED_GAMES_DIR)
   launches/         the dashboard's launch records and launcher logs ($ARENA_LAUNCHES_DIR)
   server.py         viewer pages, game data, the API
 frontend/
@@ -46,7 +46,7 @@ def play(config: dict, game_dir: Path, log: EventLog) -> str   # plays one game,
 validates, refuses real models without `OPENROUTER_API_KEY`, allocates ids, writes `config.json`
 as `{"game": <game>, **config, "table_config_path": ..., "record_id": ...}`, calls `play`, and keeps
 `index.json` (`create_game(game, root, config, table_path, extra_index)` and `finish_game(root,
-game_id, winner)`, shared with the room runner, §8).
+game_id, winner)`, shared with the room runner, §9).
 An exception in `play` aborts that game (traceback in `<id>/console.txt`). SIGTERM stops the
 launcher: `arena.agent.STOP` is set and every game raises `Stopped` at its next model call.
 
@@ -70,7 +70,7 @@ Core helpers (`backend/arena/`):
 ```
 <data dir>/index.json         [{"id": "0001", "started": <unix s>, "models": [sorted unique model ids],
                                 "seats": {"<name>": "<model>"}, "winner": null | <winner> | "aborted"}]
-<data dir>/<id>/config.json   the game's config (§4, §5), written before the first event
+<data dir>/<id>/config.json   the game's config (§4, §5, §6), written before the first event
 <data dir>/<id>/events.jsonl  one event per line, appended while the game runs
 <data dir>/<id>/<Name>_log.txt, <Name>_reasoning.jsonl, console.txt (errors only)
 ```
@@ -220,7 +220,62 @@ public (no `role` in the misinformation variant); `saved` public without `name`;
 `system_prompt` rules (conspirators know each other and the Usurper; the Usurper knows the conspirators
 only up to 6 seats).
 
-## 6. Viewers
+## 6. Bluff (4 players, call the lie, empty your hand)
+
+**Table config** (`configurations/bluff/*.json`):
+```json
+{"players": [{"model": "openai/gpt-5-mini"}, {"model": "openai/gpt-5-mini"},
+             {"model": "openai/gpt-5-mini"}, {"model": "openai/gpt-5-mini"}],
+ "table_talk": true, "llm_defaults": {"reasoning": {"effort": "low"}}}
+```
+Exactly 4 players.
+
+**config.json**: `{"players": [{"name", "model", "llm_config"}] (seats 0-3, turn order), "seed", "table_talk"}`.
+
+- 52 cards, 13 each, shuffled from `seed`. The first round's starter is `random.Random(seed).randrange(4)`.
+  Cards are Poker's 2-character strings (`"Ks"`, `"Td"`); a claimed rank is one rank character
+  (`T` is shown as 10).
+- Starting a round, the starter names a rank and plays 1-4 cards face down claiming it; it cannot
+  pass or call. Later, the next seat clockwise either `call`s on the top play, plays 1-4 cards
+  claiming the round's rank, or passes. Only the next seat may call, and only on a play (not a pass).
+- Call: the top play is turned up. Any card not of the claimed rank: the player who played takes the
+  whole pile; otherwise the caller takes it. The seat that did not take starts the next round.
+- When the turn would return to the seat whose play is on top (the other 3 passed), the pile is set
+  aside (`discard`) and that seat starts a new round.
+- Win: when the previous play emptied a hand, the next seat may only `call` or `pass`. Pass: that player
+  wins (`emptied_hand`). Call on a true play: that player wins. Call on a lie: the liar takes the pile
+  and the game goes on (the caller starts).
+- `MAX_TURNS = 300` (a turn is one seat's play, pass or call). At the cap the fewest cards win, `"draw"`
+  on a tie (`turn_cap`).
+- The model replies `<action>call|pass|play Ks Kd</action>` (with `<rank>K</rank>` when starting) and may
+  add `<say>…</say>` (at most 200 characters, public) when `table_talk` is on. It thinks first inside
+  `<think>…</think>`; `OpenRouterLLM` strips it and logs it as the call's reasoning in
+  `<Name>_reasoning.jsonl`. A person's request kind is `"turn"` (room setting `bluff_action_s`).
+
+**Events** (S = spoiler, carries `visible_to`):
+| type | fields |
+|---|---|
+| `game_start` | players: [4 names in seat order], counts: {name: 13}, first: name, seed |
+| `deal` S | player, cards: [13], visible_to: [player] |
+| `play` | turn (1-based), player, count, rank, new_round: bool, pile (size after), counts: {name: n} (after), say? |
+| `play_cards` S | turn, player, cards, visible_to: [player] |
+| `pass` | turn, player, say? |
+| `call` | turn, player (the caller), target (who played), say? |
+| `reveal` | turn, player (target), cards, rank, truthful: bool, taker, taken (pile size), counts (after) |
+| `pickup` S | turn, player (taker), cards: [every pile card], visible_to: [taker] |
+| `discard` | turn, player (whose play stood), count (pile set aside) |
+| `game_over` | winner: name \| `"draw"`, reason: `"emptied_hand"` \| `"turn_cap"`, turns, counts |
+
+Order: `game_start`, 4 × `deal`, then per turn `play`+`play_cards` | `pass` | `call`+`reveal`+`pickup`
+(`discard` after the pass that closes a round), `game_over` last. Index `winner`: the player name or `"draw"`.
+
+**Who sees what (live games with people).** `bluff/view.py` is default-deny like the others: `game_start`
+(without `seed`), `play`, `pass`, `call`, `reveal`, `discard` and `game_over` are public; `deal`,
+`play_cards` and `pickup` go only to the seat in `visible_to`; a spectator sees public events only;
+everyone gets everything once the game is over. `player_config` returns names and `table_talk`, plus
+`you: {name, role: null, allies: {}}` for a seated viewer, never a model, seat type, `llm_config` or seed.
+
+## 7. Viewers
 
 - A viewer is opened as `/<game>/?game=<id>` and reads `games/index.json`, `games/<id>/config.json`
   and `games/<id>/events.jsonl` relative to its page (the server maps `/<game>/games/`).
@@ -237,7 +292,7 @@ only up to 6 seats).
   their exports are shared API; `?scene=off`, or a failed WebGL/CDN load, falls back to the 2D board. Poker: `godLabel: "Broadcast view"`, `godDefault: true` (hole cards shown).
 - A link back to the dashboard (`/`) on every viewer page.
 
-## 7. Server and API (FastAPI: `backend/web/`, game and launcher logic in `backend/server.py`; 127.0.0.1 only)
+## 8. Server and API (FastAPI: `backend/web/`, game and launcher logic in `backend/server.py`; 127.0.0.1 only)
 
 Every route below is admin-only (`web/admin_api.py`): 401 signed out, 403 for a signed-in non-admin.
 Exceptions: `GET /api/models` is open to any signed-in user (lobbies need it). Errors are
@@ -273,7 +328,7 @@ rebinding). POST safety (`post_guard`): only `Content-Type: application/json`, h
 `Origin` equal to `http://` + the request's `Host` (or `ARENA_PUBLIC_ORIGIN`); no CORS headers, ever. The key comes only from the server's
 environment and never reaches a page.
 
-## 8. Rooms and the room socket (`web/rooms.py`, `web/rooms_api.py`, `web/runner.py`, `web/hub.py`)
+## 9. Rooms and the room socket (`web/rooms.py`, `web/rooms_api.py`, `web/runner.py`, `web/hub.py`)
 
 Rooms are mixed human/AI games. They live in the server's memory (a restart loses lobbies); their
 games run in daemon threads of the server process. Every route needs a session (401 otherwise);

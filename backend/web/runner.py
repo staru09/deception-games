@@ -30,12 +30,12 @@ from .hub import GameHub
 from .rooms import Room, Rooms
 
 MAFIA = {"mafia", "misinformation"}  # one engine, run_autonomous.py
-PLAYABLE = {"senate", "poker", *MAFIA}  # games a room can start
+PLAYABLE = {"senate", "poker", "bluff", *MAFIA}  # games a room can start
 PERSON = "person"
 LAUNCHER_EXIT_S = 30  # after game_over the launcher waits for its players, then records the game
 LAUNCH_S = 30  # how long a launcher may take to make its game
 SHUTDOWN_S = 12  # a stopped launcher marks its game aborted and flushes its records (up to 10 s), then its group is killed
-MIXED_GAMES = ("senate", "poker", "mafia")  # data dirs; misinformation shares Mafia's
+MIXED_GAMES = ("senate", "poker", "bluff", "mafia")  # data dirs; misinformation shares Mafia's
 
 
 def _now():
@@ -76,6 +76,8 @@ class Runner:
                  "shuffle_roles": False, "discussion_rounds": s["discussion_rounds"]}
         if game == "poker":
             table.update(hands=s["hands"], duplicate=False, table_talk=True)
+        elif game == "bluff":
+            table.update(table_talk=True)
         config = module.make_configs(table, 1)[0]
         config["pace"] = self.settings.agent_pace
         # which room seat each in-game name is: any seat of the same kind, model and role will do
@@ -92,7 +94,8 @@ class Runner:
         self._record_start(room, seat_of)
 
         hub = GameHub(game, config, self.loop)
-        timeouts = {"choice": s["senate_choice_s"], "say": s["senate_say_s"], "action": s["poker_action_s"]}
+        timeouts = {"choice": s["senate_choice_s"], "say": s["senate_say_s"], "action": s["poker_action_s"],
+                    "turn": s["bluff_action_s"]}
         # every seat made here, the agents too: all of them stop with this game alone (hub.stop)
         seats = {p["name"]: PersonSeat(p["name"], hub.channel(p["name"]).ask, timeouts,
                                        self._takeover(room, seat_of[p["name"]], p["name"], game_dir, hub.stop),

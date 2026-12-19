@@ -3,6 +3,7 @@ import random
 
 import mafia_view
 from arena.events import EventLog
+from bluff import game as bluff_game
 from poker import game as poker_game
 from senate import game as senate_game
 from web import views
@@ -52,6 +53,21 @@ def test_poker_streams(tmp_path):
         assert all("seed" not in e for e in got if e["type"] == "hand_start")
 
 
+def test_bluff_streams(tmp_path):
+    table = {"players": [{"model": "mock"}] * 4, "llm_defaults": {"mock_latency_seconds": 0}}
+    config = bluff_game.make_configs(table, 1)[0]
+    events = play(bluff_game, config, tmp_path)
+    secret = {"deal", "play_cards", "pickup"}
+    assert secret & {e["type"] for e in events}
+    assert not [e for e in events if e["type"] in secret and not e.get("visible_to")]
+    for seat in [p["name"] for p in config["players"]] + [None]:
+        got = [r for e in events if (r := views.redact("bluff", e, seat, config))]
+        mine = [e for e in got if e["type"] in secret]
+        assert all(e["visible_to"] == [seat] for e in mine)
+        assert (seat is None) == (not mine)
+        assert all("seed" not in e for e in got if e["type"] == "game_start")
+
+
 def test_mafia_misinformation_redaction():
     def p(name, mafia=False, role=""):
         return {"name": name, "is_mafia": mafia, "special_role": role, "llm_config": {"model": "secret/model"}}
@@ -81,11 +97,12 @@ def test_mafia_misinformation_redaction():
 def test_player_config_has_no_secrets(tmp_path):
     senate = senate_config()
     poker = poker_game.make_configs({"players": [{"model": "mock"}, {"model": "mock"}], "hands": 3}, 1)[0]
+    bluff = bluff_game.make_configs({"players": [{"model": "mock"}] * 4}, 1)[0]
     mafia = {"variant": "misinformation", "daytime_minutes": 3, "nighttime_minutes": 1, "record_id": "rec-1",
              "players": [{"name": n, "is_mafia": i < 2, "special_role": ("" if i < 2 else "detective" if i == 2 else "villager"),
                           "llm_config": {"model_name": "secret/model", "use_mock": True}} for i, n in enumerate("ABCDE")]}
     for game, config, roles in (("senate", senate, {p["name"]: p["role"] for p in senate["players"]}),
-                                ("poker", poker, {}), ("mafia", mafia, {"A": "mafia", "C": "detective"})):
+                                ("poker", poker, {}), ("bluff", bluff, {}), ("mafia", mafia, {"A": "mafia", "C": "detective"})):
         for viewer in [p["name"] for p in config["players"]] + [None]:
             out = views.player_config(game, config, viewer)
             text = json.dumps(out)

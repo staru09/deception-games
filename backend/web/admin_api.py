@@ -1,4 +1,4 @@
-"""The admin API: AI-run data, tables, budget and launchers (docs/ARENA_CONTRACT.md §7).
+"""The admin API: AI-run data, tables, budget and launchers (docs/ARENA_CONTRACT.md §8).
 Thin wrappers over server.py's functions."""
 import json
 import posixpath

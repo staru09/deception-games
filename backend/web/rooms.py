@@ -11,10 +11,10 @@ from senate.game import CONSPIRATOR, LOYALIST, ROLE_COUNTS, USURPER
 
 from .auth import User
 
-LIMITS = {"mafia": (4, 10), "misinformation": (4, 10), "senate": (5, 10), "poker": (2, 2)}
-DEFAULT_SETTINGS = {"poker_action_s": 30, "senate_choice_s": 45, "senate_say_s": 60, "mafia_vote_s": 30,
+LIMITS = {"mafia": (4, 10), "misinformation": (4, 10), "senate": (5, 10), "poker": (2, 2), "bluff": (4, 4)}
+DEFAULT_SETTINGS = {"poker_action_s": 30, "bluff_action_s": 30, "senate_choice_s": 45, "senate_say_s": 60, "mafia_vote_s": 30,
                     "day_minutes": 3, "night_minutes": 1, "hands": 20, "discussion_rounds": 1, "default_model": "mock"}
-RANGES = {"poker_action_s": (10, 600), "senate_choice_s": (10, 600), "senate_say_s": (10, 600),
+RANGES = {"poker_action_s": (10, 600), "bluff_action_s": (10, 600), "senate_choice_s": (10, 600), "senate_say_s": (10, 600),
           "mafia_vote_s": (10, 600), "day_minutes": (1, 15), "night_minutes": (1, 15),
           "hands": (1, 200), "discussion_rounds": (0, 3)}
 EXPIRE_AFTER = 30 * 60
@@ -66,7 +66,7 @@ def senate_roles(n: int) -> list[str]:
 def roles_for(game: str, n: int) -> list[str]:
     if game == "senate":
         return senate_roles(n)
-    return [] if game == "poker" else mafia_roles(n)  # misinformation deals like mafia; the engine turns a villager
+    return [] if game in ("poker", "bluff") else mafia_roles(n)  # misinformation deals like mafia; the engine turns a villager
 
 
 def _models() -> set[str]:

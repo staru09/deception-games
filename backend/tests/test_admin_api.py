@@ -26,7 +26,7 @@ def test_admin_routes_need_admin(client):
 
 def test_games_summary_for_admin(client):
     dev_login(client, "admin")
-    assert list(client.get("/api/games").json()) == ["mafia", "misinformation", "senate", "poker"]
+    assert list(client.get("/api/games").json()) == ["mafia", "misinformation", "senate", "poker", "bluff"]
     assert any(m["id"] == "mock" for m in client.get("/api/models").json())
     assert client.get("/api/tables?game=nope").status_code == 400
 

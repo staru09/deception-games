@@ -10,6 +10,7 @@ backend/mock_games/
 frontend/mafia/fixtures/games/
 backend/senate_games/
 backend/poker_games/
+backend/bluff_games/
 backend/launches/
 backend/configurations/*/dashboard/
 backend/web_data/

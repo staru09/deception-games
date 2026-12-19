@@ -1,4 +1,4 @@
-"""Rooms over HTTP, and the room socket (docs/ARENA_CONTRACT.md §8). The rules are in rooms.py."""
+"""Rooms over HTTP, and the room socket (docs/ARENA_CONTRACT.md §9). The rules are in rooms.py."""
 import asyncio
 import json
 import traceback

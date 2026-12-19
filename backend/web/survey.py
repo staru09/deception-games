@@ -1,4 +1,4 @@
-"""Consent and the post-game survey (docs/ARENA_CONTRACT.md §8). The survey is the Mafia study's
+"""Consent and the post-game survey (docs/ARENA_CONTRACT.md §9). The survey is the Mafia study's
 "which players were AI?" question: it lists in-game names only, never seat types."""
 import json
 import threading

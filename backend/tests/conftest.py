@@ -29,6 +29,7 @@ def arena_env(monkeypatch, tmp_path):
                       "LLMAFIA_GAMES_DIR": "mafia_games", "SENATE_GAMES_DIR": "senate_games",
                       "POKER_GAMES_DIR": "poker_games", "SENATE_MIXED_GAMES_DIR": "senate_mixed_games",
                       "POKER_MIXED_GAMES_DIR": "poker_mixed_games",
+                      "BLUFF_GAMES_DIR": "bluff_games", "BLUFF_MIXED_GAMES_DIR": "bluff_mixed_games",
                       "MAFIA_MIXED_GAMES_DIR": "mafia_mixed_games"}.items():
         monkeypatch.setenv(var, str(tmp_path / name))
     for var, value in {"ARENA_DEV_AUTH": "1", "ARENA_AGENT_PACE": "0",
