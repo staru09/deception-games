@@ -1,4 +1,4 @@
-// The room socket of a running game (docs/ARENA_CONTRACT.md §8), for the player pages.
+// The room socket of a running game (docs/ARENA_CONTRACT.md §9), for the player pages.
 //
 //   const live = await connectRoom(roomId);   // resolves on the first "start"
 //   connectRoom(roomId, { watch: true })       // as a spectator, even when seated: public events only

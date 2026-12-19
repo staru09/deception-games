@@ -1,6 +1,6 @@
 import { signOut } from '../auth/auth.js';
 // The arena dashboard: the four games, starting and stopping AI runs, through the
-// server's API (docs/ARENA_CONTRACT.md §7). Routes: #  every game,  #<game>  one game's page.
+// server's API (docs/ARENA_CONTRACT.md §8). Routes: #  every game,  #<game>  one game's page.
 //
 // This is the operator's page, so it shows model ids (the viewers never do). Every value from the
 // API reaches the page as text (textContent), never as HTML.
@@ -21,6 +21,7 @@ const LOOK = {
   misinformation: { title: 'Misinformation Mafia', color: 'yellow', emblem: 'masks', tag: 'Trust no claim.' },
   senate: { title: 'Senate', color: 'green', emblem: 'columns', tag: 'Pass laws. Unmask the traitor.' },
   poker: { title: 'Poker', color: 'blue', emblem: 'cards', tag: 'Bluff. Raise. Read.' },
+  bluff: { title: 'Bluff', color: 'red', emblem: 'hand', tag: 'Lie. Doubt. Empty your hand.' },
 };
 // Line-art emblems (our own static markup, never data from the API), drawn in currentColor.
 const EMBLEMS = {
@@ -29,6 +30,7 @@ const EMBLEMS = {
   masks: ['0 0 64 64', '<path d="M7 13c8-4 16-4 24 0 0 17-4 27-12 29C11 40 7 30 7 13Z"/><path d="M12 22q3-3 6 0M21 22q3-3 6 0M13 30q6 6 12 0"/><path d="M33 21c8-4 16-4 24 0 0 17-4 27-12 29-8-2-12-12-12-29Z"/><path d="M38 31q3 2 6 0M47 31q3 2 6 0M40 42q5-5 10 0"/>'],
   columns: ['0 0 64 64', '<path d="M8 22 32 8l24 14Z"/><path d="M10 26h44"/><path d="M15 29v19M25 29v19M39 29v19M49 29v19"/><path d="M10 51h44M6 57h52"/>'],
   cards: ['0 0 64 64', '<rect x="11" y="12" width="26" height="38" rx="4" transform="rotate(-12 24 31)"/><rect x="27" y="14" width="26" height="38" rx="4" transform="rotate(10 40 33)"/><path d="M40 39l-6-6c-3-4 2-8 6-4 4-4 9 0 6 4Z"/>'],
+  hand: ['0 0 64 64', '<rect x="8" y="16" width="22" height="34" rx="4" transform="rotate(-20 19 33)"/><rect x="21" y="11" width="22" height="34" rx="4"/><rect x="34" y="16" width="22" height="34" rx="4" transform="rotate(20 45 33)"/><path d="M27 26q0-5 5-5t5 4q0 3-5 6v2"/><circle cx="32" cy="38" r="1.4" fill="currentColor"/>'],
 };
 const svg = (name) => `<svg viewBox="${EMBLEMS[name][0]}" aria-hidden="true" focusable="false">${EMBLEMS[name][1]}</svg>`;
 

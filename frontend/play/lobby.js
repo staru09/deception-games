@@ -18,6 +18,7 @@ const GAMES = {
   poker: { title: 'Poker', min: 2, max: 2, color: 'blue' },
   mafia: { title: 'Mafia', min: 4, max: 10, color: 'red' },
   misinformation: { title: 'Misinformation Mafia', min: 4, max: 10, color: 'yellow' },
+  bluff: { title: 'Bluff', min: 4, max: 4, color: 'red' },
 };
 const SETTINGS = {   // [key, label] per game
   senate: [['senate_choice_s', 'Choice timer (s)'], ['senate_say_s', 'Speech timer (s)'], ['discussion_rounds', 'Discussion rounds']],
@@ -25,6 +26,7 @@ const SETTINGS = {   // [key, label] per game
   mafia: [['mafia_vote_s', 'Vote timer (s)'], ['day_minutes', 'Day (minutes)'], ['night_minutes', 'Night (minutes)']],
 };
 SETTINGS.misinformation = SETTINGS.mafia;
+SETTINGS.bluff = [['bluff_action_s', 'Turn timer (s)']];
 const ROLES = { senate: ['loyalist', 'conspirator', 'usurper'] };   // admin hosts may fix a seat's role
 
 function h(tag, attrs = {}, ...kids) {
