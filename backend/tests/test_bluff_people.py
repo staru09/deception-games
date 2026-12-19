@@ -38,13 +38,16 @@ def answer(kind, payload, timeout):
     if o["can_call"]:
         return {"action": "call"}
     if o["rank"] is None:
-        return {"action": f"play {o['hand'][0]}", "rank": o["hand"][0][0], "say": "hi"}
+        return {"action": "play", "cards": [o["hand"][0]], "rank": o["hand"][0][0], "say": "hi"}
     return {"action": "pass"}
 
 
 def test_person_vs_mock(tmp_path):
     name, seat, made, evs = play(tmp_path, answer)
     assert evs[-1]["type"] == "game_over" and not made
+    log = tmp_path / f"{name}_reasoning.jsonl"
+    assert any(e["type"] == "play_cards" and e["player"] == name for e in evs)
+    assert "invalid:action" not in (log.read_text() if log.exists() else "")
 
 
 def test_silent_person_taken_over_after_three_timeouts(tmp_path):

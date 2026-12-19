@@ -4,7 +4,7 @@ touched.
     python server.check.py
 
 Starts the server on a free port (dev login on, admin@dev.local an admin; every request
-carries the admin's session cookie) with LLMAFIA_GAMES_DIR, SENATE_GAMES_DIR, POKER_GAMES_DIR and
+carries the admin's session cookie) with LLMAFIA_GAMES_DIR, SENATE_GAMES_DIR, POKER_GAMES_DIR, BLUFF_GAMES_DIR and
 ARENA_LAUNCHES_DIR in a temporary directory and without OPENROUTER_API_KEY, then checks:
   1. the Mafia and Misinformation indexes filtered by variant (also on odd spellings of the
      path, and after a game id is reused), and /api/games, on fake games;
@@ -39,7 +39,7 @@ from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent
 CONFIG_DIR = BACKEND_DIR / "configurations"
-TABLES = {"senate": "senate/mock_5p.json", "poker": "poker/mock.json", "mafia": "mock_6p.json"}
+TABLES = {"senate": "senate/mock_5p.json", "poker": "poker/mock.json", "bluff": "bluff/mock.json", "mafia": "mock_6p.json"}
 RESERVED_KEYS = ("model_name", "use_openrouter", "use_mock")
 SERVER_START_SECONDS = 20
 MAFIA_EVENTS_SECONDS = 120   # a mock Mafia game starts ~8 processes before its first event
@@ -166,7 +166,7 @@ def check_data(index):
                  "/mafia/games/0001/../index.json"]:
         check(ids(path) == ["0001"], f"{path} is the filtered index too")
     games = get("/api/games")
-    check(list(games) == ["mafia", "misinformation", "senate", "poker"], "/api/games has the four games")
+    check(list(games) == ["mafia", "misinformation", "senate", "poker", "bluff"], "/api/games has the five games")
     check(all(games[game].get(key) for game in games for key in ("title", "description")), "every game has a title and a description")
     mafia, misinformation = games["mafia"], games["misinformation"]
     check((mafia["runs"], mafia["live"], mafia["wins"]) == (1, 0, {"town": 1, "mafia": 0}), "Mafia runs, live and wins")
@@ -233,7 +233,7 @@ def check_guards():
         check(post("/api/launch", bad)[0] == 400, f"/api/launch refuses {what} (400)")
     check(post("/api/launch", b"[1]")[0] == 400, "/api/launch refuses a body that is not an object")
     # a key the engines set from "model" would override it: a "mock" seat could call a paid model
-    for game in ("mafia", "misinformation", "senate", "poker"):
+    for game in ("mafia", "misinformation", "senate", "poker", "bluff"):
         table = table_of(game)
         for i, key in enumerate(RESERVED_KEYS):
             value = {"model_name": "openai/gpt-5", "use_openrouter": True, "use_mock": False}[key]
@@ -248,7 +248,7 @@ def check_guards():
 def check_launches():
     mafia_root = Path(os.environ["LLMAFIA_GAMES_DIR"])
     arena_pids = {}
-    for game in ("senate", "poker"):
+    for game in ("senate", "poker", "bluff"):
         table = table_of(game)
         status, content = launch(game, {**table, "players": table["players"][:1]})
         check(status == 400 and "player" in content.get("error", ""), f"{game}: a table with 1 player is refused (400)")
@@ -354,7 +354,7 @@ def check_restart(server_log):
 
 def check_pages():
     for path in ["/", "/dashboard/dashboard.js", "/mafia/", "/misinformation/", "/misinformation/index.html",
-                 "/senate/", "/poker/", "/common/replay.js", "/common/arena.css", "/mafia/main.js"]:
+                 "/senate/", "/poker/", "/bluff/", "/common/replay.js", "/common/arena.css", "/mafia/main.js"]:
         status, content, _ = request("GET", path)
         check(status == 200 and "Directory listing" not in str(content), f"GET {path}")  # a page, not a listing
     mafia_page = get("/mafia/")
@@ -376,7 +376,7 @@ def check_pages():
     temporary_dir = Path(os.environ["LLMAFIA_GAMES_DIR"]).parent
     (temporary_dir / "planted.txt").write_text("outside every data dir")
     spellings = ["../{f}", "..%2f{f}", "%2e%2e/{f}", "%2e%2e%2f{f}", "%2E%2E%2F{f}", ".//..//{f}", "0001/../../{f}"]
-    for game in ("mafia", "misinformation", "senate", "poker"):
+    for game in ("mafia", "misinformation", "senate", "poker", "bluff"):
         data_route = f"/{game}/games/"
         check(request("GET", data_route + "0001/config.json")[0] == 200, f"{data_route}0001/config.json is served")
         leaks = [data_route + spelling.format(f=name) for name in ("server.log", "planted.txt") for spelling in spellings
@@ -407,7 +407,7 @@ def free_port():
 def main():
     global PORT
     temporary_dir = Path(tempfile.mkdtemp(prefix="arena_server_check_"))
-    for name in ("LLMAFIA_GAMES", "SENATE_GAMES", "POKER_GAMES", "ARENA_LAUNCHES"):
+    for name in ("LLMAFIA_GAMES", "SENATE_GAMES", "POKER_GAMES", "BLUFF_GAMES", "ARENA_LAUNCHES"):
         os.environ[f"{name}_DIR"] = str(temporary_dir / name.lower())
     for key in ("OPENROUTER_API_KEY", "DEEPGRAM_API_KEY"):
         os.environ.pop(key, None)

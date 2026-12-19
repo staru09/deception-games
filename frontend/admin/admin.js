@@ -3,7 +3,7 @@
 // Every value from the API reaches the page as text, never as HTML.
 import { api, me, topbar } from '../auth/auth.js';
 
-const GAMES = { senate: ['Senate', 'green'], poker: ['Poker', 'blue'], mafia: ['Mafia', 'red'], misinformation: ['Misinformation Mafia', 'yellow'] };
+const GAMES = { senate: ['Senate', 'green'], poker: ['Poker', 'blue'], bluff: ['Bluff', 'red'], mafia: ['Mafia', 'red'], misinformation: ['Misinformation Mafia', 'yellow'] };
 const REFRESH_MS = 5000;
 
 const $ = (id) => document.getElementById(id);

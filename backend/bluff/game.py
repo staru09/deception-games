@@ -66,7 +66,7 @@ def parse(text):
     words = (tag(text, "action") or "").replace(",", " ").split()
     if not words:
         return None
-    return {"action": words[0].lower().strip(".!"), "cards": [norm_card(w) for w in words[1:]], "rank": tag(text, "rank")}
+    return {"action": words[0].lower().strip(".!:"), "cards": [norm_card(w) for w in words[1:]], "rank": tag(text, "rank")}
 
 
 def check(answer, hand, o):
@@ -147,16 +147,15 @@ class Game:
         order = ", ".join(self.names)
         if o["rank"] is None:
             now = "You start a new round: name a rank and play 1-4 of your cards face down, claiming that rank."
-            ex = [c for c in o["hand"] if c[0] == o["hand"][0][0]][:2]
-            reply = (f"<action>play {' '.join(ex)}</action> (1-4 cards from your hand) and "
-                     f"<rank>{ex[0][0]}</rank> (the rank you claim)")
+            reply = ("<action>play CARD CARD</action> (1-4 of your cards, written like Ks or Td) and "
+                     "<rank>R</rank> (the rank you claim)")
         elif not o["can_play"]:
             now = f"{last['player']} just played their last card. If you pass, {last['player']} wins."
             reply = "<action>call</action> (call bluff) or <action>pass</action>"
         else:
             now = f"This round's rank is {o['rank']}. On top: {last['player']}'s {last['count']} card(s) as {o['rank']}."
             reply = ((f"<action>call</action> (call bluff on {last['player']}), " if o["can_call"] else "")
-                     + f"<action>pass</action>, or <action>play 7s 7d</action> (1-4 cards from your hand, claimed as {o['rank']})")
+                     + f"<action>pass</action>, or <action>play CARD CARD</action> (1-4 of your cards, written like Ks or Td, claimed as {o['rank']})")
         before = self.seen(i, self.lines[max(0, self.round_start - HISTORY_TURNS):self.round_start])
         return "\n".join([
             f"You are {me}. Seats in turn order: {order} (then back to {self.names[0]}). Turn {o['turn']}.",
@@ -248,7 +247,7 @@ class Game:
                 truthful = all(c[0] == g.rank for c in shown)
                 taker = i if truthful else t
                 g.log.emit("call", turn=turn, player=names[i], target=names[t], **talk)
-                g.note(turn, f"{names[i]} called bluff on {names[t]}", say)
+                g.note(turn, f"{names[i]} called bluff on {names[t]}", say, i, f"you called bluff on {names[t]}")
                 g.hands[taker] += g.pile
                 g.log.emit("reveal", turn=turn, player=names[t], cards=shown, rank=g.rank, truthful=truthful,
                            taker=names[taker], taken=len(g.pile), counts=g.counts())

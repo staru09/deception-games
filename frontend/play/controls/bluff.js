@@ -7,6 +7,9 @@ const TALK_CHARS = 200;
 const RANKS = '23456789TJQKA';
 const NAMES = { J: 'Jack', Q: 'Queen', K: 'King', A: 'Ace' };
 const SUITS = { s: '♠', h: '♥', d: '♦', c: '♣' };
+const SUIT_NAMES = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
+const PLURAL = { J: 'Jacks', Q: 'Queens', K: 'Kings', A: 'Aces' };
+const roundName = (r) => PLURAL[r] ?? `${rankLabel(r)}s`;
 
 export const rankLabel = (r) => (r === 'T' ? '10' : r);
 export const claimText = (last) => last ? `${last.player} says ${last.count} × ${NAMES[last.rank] ?? rankLabel(last.rank)}` : '';
@@ -94,16 +97,16 @@ export function mountControls(el, game) {
     const play = btn('', 'Play', () => send(answerFor([...picked], req, rank)));
     const refresh = () => { play.disabled = !answerFor([...picked], req, rank); };
     const cards = h('div', 'options hand', ...(p.hand ?? []).map((c) => {
-      const b = h('button', 'pill quiet card', `${rankLabel(c[0])}${SUITS[c[1]] ?? c[1]}`);
+      const b = h('button', 'pick', `${rankLabel(c[0])}${SUITS[c[1]] ?? c[1]}`);
       b.type = 'button';
       b.setAttribute('aria-pressed', 'false');
-      b.setAttribute('aria-label', `${rankLabel(c[0])} of ${SUITS[c[1]] ?? c[1]}`);
-      if ('hd'.includes(c[1])) b.style.color = 'var(--red)';
+      b.setAttribute('aria-label', `${rankLabel(c[0])} of ${SUIT_NAMES[c[1]] ?? c[1]}`);
+      if ('hd'.includes(c[1])) b.classList.add('red');
       b.onclick = () => {
         if (picked.has(c)) picked.delete(c);
         else if (picked.size < (p.max ?? 4)) picked.add(c);
         b.setAttribute('aria-pressed', String(picked.has(c)));
-        b.style.boxShadow = picked.has(c) ? '0 0 0 4px var(--yellow), 0 4px 0 var(--ink)' : '';
+        b.classList.toggle('on', picked.has(c));
         refresh();
       };
       return b;
@@ -135,7 +138,8 @@ export function mountControls(el, game) {
     ask.replaceChildren(...[
       h('div', 'ask-head', h('b', null, 'Your move'), timer),
       p.last && h('p', 'situation', claimText(p.last)),
-      h('p', 'situation', p.rank == null ? 'You start the round: pick cards and name a rank.' : `The round is ${rankLabel(p.rank)}s.`),
+      h('p', 'situation', p.rank == null ? 'You start the round: pick cards and name a rank.' : `This round: ${roundName(p.rank)}.`),
+      !p.can_play && h('p', 'situation', `If you pass, ${p.last?.player} wins.`),
       p.can_play && cards, picker, moves, say].filter(Boolean));
     ask.classList.add('on');
     ask.querySelector('button')?.focus({ preventScroll: true });
