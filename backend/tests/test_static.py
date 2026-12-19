@@ -4,7 +4,7 @@ def test_home_page(client):
 
 
 def test_viewer_pages(client):
-    for page in ("/senate/", "/poker/", "/mafia/", "/misinformation/"):
+    for page in ("/senate/", "/poker/", "/bluff/", "/mafia/", "/misinformation/"):
         assert client.get(page).status_code == 200, page
     assert client.get("/misinformation/").content == client.get("/mafia/").content
     r = client.get("/misinformation", follow_redirects=False)

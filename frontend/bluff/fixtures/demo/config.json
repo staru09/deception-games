@@ -1,0 +1,19 @@
+{
+ "game": "bluff",
+ "players": [
+  {
+   "name": "Jordan"
+  },
+  {
+   "name": "Alex"
+  },
+  {
+   "name": "Reese"
+  },
+  {
+   "name": "Remi"
+  }
+ ],
+ "seed": 633834112,
+ "table_talk": true
+}

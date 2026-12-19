@@ -1,0 +1,86 @@
+/* Bluff viewer, on top of ../common/arena.css (card and felt look shared with ../poker/style.css) */
+:root { --felt: #1d6048; --felt-edge: #0f3a2b; --card: #f8f6ef; --card-ink: #1a1e29; --card-red: #c42f3c; --true: #5fdc7c; --lie: #ff5a68; }
+@media (prefers-color-scheme: light) { :root { --felt: #2c8a67; --felt-edge: #1d6048; } }
+
+body { padding: 12px 16px 24px; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 10px 16px; max-width: 1280px; margin: 0 auto 12px; }
+.top h1 { font-size: 18px; }
+.back { text-decoration: none; }
+.sub { color: var(--muted); font: 12px var(--mono); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; max-width: 1280px; margin: 0 auto; align-items: start; }
+.main-col, .side { display: grid; gap: 12px; min-width: 0; }
+.panel { padding: 10px 12px; }
+.panel h2 { font-size: 13px; margin-bottom: 6px; color: var(--muted); }
+.empty { max-width: 480px; margin: 12vh auto; padding: 24px; text-align: center; }
+.up { color: var(--good); } .down { color: var(--bad); }
+
+/* table: North on top, West and East beside the pile, South (you) below */
+.felt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr); grid-template-areas: ". n ." "w c e" "s s s";
+  align-items: center; gap: 12px 8px; min-height: 520px; padding: 18px 16px; border-radius: 140px / 90px; border: 8px solid var(--felt-edge);
+  background: radial-gradient(ellipse at 50% 45%, var(--felt), var(--felt-edge) 140%); color: #f1f5ef; box-shadow: var(--shadow); }
+.seat { position: relative; min-width: 0; display: grid; justify-items: center; gap: 6px; }
+.seat.n { grid-area: n; } .seat.w { grid-area: w; } .seat.e { grid-area: e; } .seat.s { grid-area: s; }
+.who { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 6px 4px 12px; border-radius: 99px; background: rgba(0, 0, 0, 0.35); border: 2px solid transparent; }
+.who small { opacity: 0.8; }
+.seat.turn .who { border-color: var(--gold); }
+.seat.won .who { border-color: var(--true); }
+.count { min-width: 24px; padding: 1px 6px; border-radius: 99px; background: var(--card); color: var(--card-ink); font: 700 13px var(--mono); text-align: center; }
+.fan { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; padding-left: 16px; }
+.fan .card { margin-left: -16px; }
+.fan .card.mini { margin-left: -14px; }
+.seat.s .fan { padding-left: 22px; }
+.seat.s .fan .card { margin-left: -22px; }
+.say { max-width: min(320px, 100%); padding: 6px 10px; border-radius: 12px; background: var(--card); color: var(--card-ink); font-size: 13px; font-style: italic; }
+
+.center { grid-area: c; display: grid; justify-items: center; gap: 8px; text-align: center; min-width: 0; }
+.rank { font-size: 14px; } .rank b { font: 700 18px var(--head); }
+.muted-on-felt { opacity: 0.75; }
+.pile { position: relative; width: 46px; height: calc(64px + var(--h) * 2px); }
+.pile .card { position: absolute; left: 0; bottom: calc(var(--i) * 2px); }
+.pile-n { font: 600 12px var(--mono); opacity: 0.85; }
+.claim { font-size: 15px; }
+.truth { display: flex; gap: 3px; padding: 3px; border-radius: 6px; border: 2px solid var(--true); }
+.truth.lie, .reveal.lie { border-color: var(--lie); }
+.reveal { display: grid; justify-items: center; gap: 4px; padding: 8px 10px; border-radius: 12px; border: 3px solid var(--true); background: rgba(0, 0, 0, 0.3); }
+.reveal .shown { display: flex; gap: 4px; perspective: 400px; }
+.reveal .verdict { font-weight: 700; color: var(--true); } .reveal.lie .verdict { color: var(--lie); }
+.reveal .took { font-size: 13px; }
+.reveal.fresh .card { animation: flip 0.35s ease-out both; }
+.reveal.fresh .took { animation: slide 0.35s ease-out both; }
+@keyframes flip { from { transform: rotateY(90deg); } to { transform: none; } }
+@keyframes slide { from { transform: translateY(-10px); opacity: 0; } to { transform: none; opacity: 1; } }
+.note { font-size: 13px; opacity: 0.9; }
+.over { padding: 6px 14px; border-radius: 12px; background: rgba(0, 0, 0, 0.5); font: 700 16px var(--head); }
+.over small { display: block; font: 12px var(--mono); opacity: 0.85; }
+
+/* cards */
+.card { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; flex: none; width: 46px; height: 64px; border-radius: 6px;
+  background: var(--card); color: var(--card-ink); font-weight: 700; line-height: 1.05; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+.card b { font-size: 20px; } .card i { font-style: normal; font-size: 20px; }
+.card.red { color: var(--card-red); }
+.card.back { background: repeating-linear-gradient(45deg, var(--night) 0 5px, #4b57b8 5px 10px); border: 3px solid var(--card); }
+.card.mini { width: 26px; height: 34px; border-radius: 4px; vertical-align: middle; }
+.card.mini b, .card.mini i { font-size: 12px; }
+.card.back.mini { border-width: 2px; }
+
+/* side panels */
+.log { max-height: 300px; overflow-y: auto; display: grid; gap: 4px; align-content: start; }
+.log:empty::before { content: 'Nothing yet'; color: var(--muted); font-size: 13px; }
+.row { font-size: 13px; }
+.row.round { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.row.note { color: var(--muted); }
+.row.result { color: var(--gold); font-weight: 600; }
+.bubble { display: inline-block; padding: 3px 9px; border-radius: 10px; background: var(--line); font-style: italic; }
+
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } .log { max-height: 240px; } }
+@media (max-width: 480px) {
+  body { padding: 8px; }
+  .felt { min-height: 460px; padding: 12px 6px; gap: 10px 4px; border-radius: 60px / 50px; border-width: 6px; }
+  .card { width: 40px; height: 56px; } .card b, .card i { font-size: 17px; }
+  .card.mini { width: 22px; height: 30px; } .card.mini b, .card.mini i { font-size: 11px; }
+  .fan .card.mini { margin-left: -12px; }
+  .who { padding: 3px 4px 3px 8px; gap: 4px; font-size: 13px; }
+  .say { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .reveal.fresh .card, .reveal.fresh .took { animation: none; } }
+.say, .bubble, .who, .row, .claim, .took { overflow-wrap: anywhere; }

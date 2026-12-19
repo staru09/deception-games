@@ -1,0 +1,182 @@
+{"ts": 1797693319.5124254, "type": "game_start", "players": ["Jordan", "Alex", "Reese", "Remi"], "counts": {"Jordan": 13, "Alex": 13, "Reese": 13, "Remi": 13}, "first": "Jordan", "seed": 633834112}
+{"ts": 1797693319.5124846, "type": "deal", "player": "Jordan", "cards": ["Ac", "Ad", "As", "2d", "2s", "5h", "6d", "7s", "Tc", "Td", "Jd", "Jh", "Kh"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.512515, "type": "deal", "player": "Alex", "cards": ["2c", "2h", "4s", "5d", "6s", "7c", "7h", "Th", "Ts", "Js", "Qh", "Kd", "Ks"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.5125358, "type": "deal", "player": "Reese", "cards": ["3c", "3d", "4c", "4d", "5c", "5s", "6c", "7d", "8c", "8d", "9d", "Qc", "Qd"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.512552, "type": "deal", "player": "Remi", "cards": ["Ah", "3h", "3s", "4h", "6h", "8h", "8s", "9c", "9h", "9s", "Jc", "Qs", "Kc"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.5129006, "type": "play", "turn": 1, "player": "Jordan", "count": 1, "rank": "5", "new_round": true, "pile": 1, "counts": {"Jordan": 12, "Alex": 13, "Reese": 13, "Remi": 13}}
+{"ts": 1797693319.5129297, "type": "play_cards", "turn": 1, "player": "Jordan", "cards": ["5h"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.5130658, "type": "play", "turn": 2, "player": "Alex", "count": 1, "rank": "5", "new_round": false, "pile": 2, "counts": {"Jordan": 12, "Alex": 12, "Reese": 13, "Remi": 13}, "say": "All true, I promise."}
+{"ts": 1797693319.5130854, "type": "play_cards", "turn": 2, "player": "Alex", "cards": ["5d"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.5131912, "type": "play", "turn": 3, "player": "Reese", "count": 1, "rank": "5", "new_round": false, "pile": 3, "counts": {"Jordan": 12, "Alex": 12, "Reese": 12, "Remi": 13}, "say": "Your move."}
+{"ts": 1797693319.5132084, "type": "play_cards", "turn": 3, "player": "Reese", "cards": ["5s"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5132918, "type": "pass", "turn": 4, "player": "Remi"}
+{"ts": 1797693319.5133839, "type": "pass", "turn": 5, "player": "Jordan", "say": "Easy."}
+{"ts": 1797693319.5134547, "type": "play", "turn": 6, "player": "Alex", "count": 1, "rank": "5", "new_round": false, "pile": 4, "counts": {"Jordan": 12, "Alex": 11, "Reese": 12, "Remi": 13}}
+{"ts": 1797693319.5134702, "type": "play_cards", "turn": 6, "player": "Alex", "cards": ["6s"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.5135388, "type": "play", "turn": 7, "player": "Reese", "count": 1, "rank": "5", "new_round": false, "pile": 5, "counts": {"Jordan": 12, "Alex": 11, "Reese": 11, "Remi": 13}}
+{"ts": 1797693319.5135536, "type": "play_cards", "turn": 7, "player": "Reese", "cards": ["5c"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5136147, "type": "call", "turn": 8, "player": "Remi", "target": "Reese"}
+{"ts": 1797693319.5136294, "type": "reveal", "turn": 8, "player": "Reese", "cards": ["5c"], "rank": "5", "truthful": true, "taker": "Remi", "taken": 5, "counts": {"Jordan": 12, "Alex": 11, "Reese": 11, "Remi": 18}}
+{"ts": 1797693319.5136433, "type": "pickup", "turn": 8, "player": "Remi", "cards": ["5h", "5d", "5s", "6s", "5c"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.5137193, "type": "play", "turn": 9, "player": "Reese", "count": 2, "rank": "8", "new_round": true, "pile": 2, "counts": {"Jordan": 12, "Alex": 11, "Reese": 9, "Remi": 18}}
+{"ts": 1797693319.5137346, "type": "play_cards", "turn": 9, "player": "Reese", "cards": ["8c", "8d"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.513804, "type": "play", "turn": 10, "player": "Remi", "count": 1, "rank": "8", "new_round": false, "pile": 3, "counts": {"Jordan": 12, "Alex": 11, "Reese": 9, "Remi": 17}}
+{"ts": 1797693319.5138183, "type": "play_cards", "turn": 10, "player": "Remi", "cards": ["8h"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.5138752, "type": "pass", "turn": 11, "player": "Jordan"}
+{"ts": 1797693319.513934, "type": "pass", "turn": 12, "player": "Alex", "say": "I've got plenty of those."}
+{"ts": 1797693319.5140004, "type": "play", "turn": 13, "player": "Reese", "count": 1, "rank": "8", "new_round": false, "pile": 4, "counts": {"Jordan": 12, "Alex": 11, "Reese": 8, "Remi": 17}}
+{"ts": 1797693319.514014, "type": "play_cards", "turn": 13, "player": "Reese", "cards": ["Qd"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5140786, "type": "play", "turn": 14, "player": "Remi", "count": 1, "rank": "8", "new_round": false, "pile": 5, "counts": {"Jordan": 12, "Alex": 11, "Reese": 8, "Remi": 16}}
+{"ts": 1797693319.5140924, "type": "play_cards", "turn": 14, "player": "Remi", "cards": ["8s"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.5141492, "type": "pass", "turn": 15, "player": "Jordan"}
+{"ts": 1797693319.5142043, "type": "pass", "turn": 16, "player": "Alex", "say": "Really?"}
+{"ts": 1797693319.5142653, "type": "play", "turn": 17, "player": "Reese", "count": 1, "rank": "8", "new_round": false, "pile": 6, "counts": {"Jordan": 12, "Alex": 11, "Reese": 7, "Remi": 16}}
+{"ts": 1797693319.514279, "type": "play_cards", "turn": 17, "player": "Reese", "cards": ["Qc"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5143552, "type": "pass", "turn": 18, "player": "Remi"}
+{"ts": 1797693319.5144114, "type": "pass", "turn": 19, "player": "Jordan"}
+{"ts": 1797693319.514465, "type": "pass", "turn": 20, "player": "Alex"}
+{"ts": 1797693319.5144784, "type": "discard", "turn": 20, "player": "Reese", "count": 6}
+{"ts": 1797693319.514548, "type": "play", "turn": 21, "player": "Reese", "count": 1, "rank": "4", "new_round": true, "pile": 1, "counts": {"Jordan": 12, "Alex": 11, "Reese": 6, "Remi": 16}}
+{"ts": 1797693319.5145626, "type": "play_cards", "turn": 21, "player": "Reese", "cards": ["4d"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5146227, "type": "call", "turn": 22, "player": "Remi", "target": "Reese", "say": "Really?"}
+{"ts": 1797693319.5146394, "type": "reveal", "turn": 22, "player": "Reese", "cards": ["4d"], "rank": "4", "truthful": true, "taker": "Remi", "taken": 1, "counts": {"Jordan": 12, "Alex": 11, "Reese": 6, "Remi": 17}}
+{"ts": 1797693319.514654, "type": "pickup", "turn": 22, "player": "Remi", "cards": ["4d"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.5147219, "type": "play", "turn": 23, "player": "Reese", "count": 1, "rank": "7", "new_round": true, "pile": 1, "counts": {"Jordan": 12, "Alex": 11, "Reese": 5, "Remi": 17}}
+{"ts": 1797693319.5147364, "type": "play_cards", "turn": 23, "player": "Reese", "cards": ["7d"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5147974, "type": "pass", "turn": 24, "player": "Remi"}
+{"ts": 1797693319.5148618, "type": "play", "turn": 25, "player": "Jordan", "count": 1, "rank": "7", "new_round": false, "pile": 2, "counts": {"Jordan": 11, "Alex": 11, "Reese": 5, "Remi": 17}}
+{"ts": 1797693319.5148768, "type": "play_cards", "turn": 25, "player": "Jordan", "cards": ["7s"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.5149448, "type": "play", "turn": 26, "player": "Alex", "count": 2, "rank": "7", "new_round": false, "pile": 4, "counts": {"Jordan": 11, "Alex": 9, "Reese": 5, "Remi": 17}}
+{"ts": 1797693319.514959, "type": "play_cards", "turn": 26, "player": "Alex", "cards": ["7h", "7c"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.515019, "type": "pass", "turn": 27, "player": "Reese"}
+{"ts": 1797693319.5150847, "type": "play", "turn": 28, "player": "Remi", "count": 2, "rank": "7", "new_round": false, "pile": 6, "counts": {"Jordan": 11, "Alex": 9, "Reese": 5, "Remi": 15}}
+{"ts": 1797693319.5151005, "type": "play_cards", "turn": 28, "player": "Remi", "cards": ["9h", "Kc"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.5151663, "type": "play", "turn": 29, "player": "Jordan", "count": 1, "rank": "7", "new_round": false, "pile": 7, "counts": {"Jordan": 10, "Alex": 9, "Reese": 5, "Remi": 15}}
+{"ts": 1797693319.5151818, "type": "play_cards", "turn": 29, "player": "Jordan", "cards": ["2s"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.515244, "type": "pass", "turn": 30, "player": "Alex", "say": "I've got plenty of those."}
+{"ts": 1797693319.515326, "type": "play", "turn": 31, "player": "Reese", "count": 1, "rank": "7", "new_round": false, "pile": 8, "counts": {"Jordan": 10, "Alex": 9, "Reese": 4, "Remi": 15}}
+{"ts": 1797693319.515343, "type": "play_cards", "turn": 31, "player": "Reese", "cards": ["9d"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.515407, "type": "pass", "turn": 32, "player": "Remi"}
+{"ts": 1797693319.5154731, "type": "play", "turn": 33, "player": "Jordan", "count": 1, "rank": "7", "new_round": false, "pile": 9, "counts": {"Jordan": 9, "Alex": 9, "Reese": 4, "Remi": 15}}
+{"ts": 1797693319.515488, "type": "play_cards", "turn": 33, "player": "Jordan", "cards": ["Tc"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.515555, "type": "play", "turn": 34, "player": "Alex", "count": 1, "rank": "7", "new_round": false, "pile": 10, "counts": {"Jordan": 9, "Alex": 8, "Reese": 4, "Remi": 15}}
+{"ts": 1797693319.51557, "type": "play_cards", "turn": 34, "player": "Alex", "cards": ["2h"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.5156286, "type": "pass", "turn": 35, "player": "Reese"}
+{"ts": 1797693319.515685, "type": "pass", "turn": 36, "player": "Remi"}
+{"ts": 1797693319.5157433, "type": "pass", "turn": 37, "player": "Jordan", "say": "Hmm."}
+{"ts": 1797693319.515758, "type": "discard", "turn": 37, "player": "Alex", "count": 10}
+{"ts": 1797693319.5158288, "type": "play", "turn": 38, "player": "Alex", "count": 1, "rank": "2", "new_round": true, "pile": 1, "counts": {"Jordan": 9, "Alex": 7, "Reese": 4, "Remi": 15}}
+{"ts": 1797693319.5158439, "type": "play_cards", "turn": 38, "player": "Alex", "cards": ["2c"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.5159023, "type": "pass", "turn": 39, "player": "Reese"}
+{"ts": 1797693319.5159576, "type": "pass", "turn": 40, "player": "Remi"}
+{"ts": 1797693319.516017, "type": "play", "turn": 41, "player": "Jordan", "count": 1, "rank": "2", "new_round": false, "pile": 2, "counts": {"Jordan": 8, "Alex": 7, "Reese": 4, "Remi": 15}}
+{"ts": 1797693319.516032, "type": "play_cards", "turn": 41, "player": "Jordan", "cards": ["2d"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.5160937, "type": "pass", "turn": 42, "player": "Alex"}
+{"ts": 1797693319.51616, "type": "play", "turn": 43, "player": "Reese", "count": 2, "rank": "2", "new_round": false, "pile": 4, "counts": {"Jordan": 8, "Alex": 7, "Reese": 2, "Remi": 15}}
+{"ts": 1797693319.5161753, "type": "play_cards", "turn": 43, "player": "Reese", "cards": ["3c", "3d"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5162365, "type": "call", "turn": 44, "player": "Remi", "target": "Reese"}
+{"ts": 1797693319.516253, "type": "reveal", "turn": 44, "player": "Reese", "cards": ["3c", "3d"], "rank": "2", "truthful": false, "taker": "Reese", "taken": 4, "counts": {"Jordan": 8, "Alex": 7, "Reese": 6, "Remi": 15}}
+{"ts": 1797693319.5162678, "type": "pickup", "turn": 44, "player": "Reese", "cards": ["2c", "2d", "3c", "3d"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5163555, "type": "play", "turn": 45, "player": "Remi", "count": 1, "rank": "9", "new_round": true, "pile": 1, "counts": {"Jordan": 8, "Alex": 7, "Reese": 6, "Remi": 14}}
+{"ts": 1797693319.5163713, "type": "play_cards", "turn": 45, "player": "Remi", "cards": ["9s"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.5164387, "type": "play", "turn": 46, "player": "Jordan", "count": 1, "rank": "9", "new_round": false, "pile": 2, "counts": {"Jordan": 7, "Alex": 7, "Reese": 6, "Remi": 14}}
+{"ts": 1797693319.516453, "type": "play_cards", "turn": 46, "player": "Jordan", "cards": ["Jd"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.5165145, "type": "pass", "turn": 47, "player": "Alex", "say": "Really?"}
+{"ts": 1797693319.5165708, "type": "pass", "turn": 48, "player": "Reese"}
+{"ts": 1797693319.5166287, "type": "pass", "turn": 49, "player": "Remi"}
+{"ts": 1797693319.5166416, "type": "discard", "turn": 49, "player": "Jordan", "count": 2}
+{"ts": 1797693319.5167103, "type": "play", "turn": 50, "player": "Jordan", "count": 1, "rank": "J", "new_round": true, "pile": 1, "counts": {"Jordan": 6, "Alex": 7, "Reese": 6, "Remi": 14}}
+{"ts": 1797693319.516735, "type": "play_cards", "turn": 50, "player": "Jordan", "cards": ["Jh"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.5168085, "type": "play", "turn": 51, "player": "Alex", "count": 1, "rank": "J", "new_round": false, "pile": 2, "counts": {"Jordan": 6, "Alex": 6, "Reese": 6, "Remi": 14}, "say": "Easy."}
+{"ts": 1797693319.516824, "type": "play_cards", "turn": 51, "player": "Alex", "cards": ["Js"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.5168839, "type": "pass", "turn": 52, "player": "Reese"}
+{"ts": 1797693319.5169482, "type": "play", "turn": 53, "player": "Remi", "count": 1, "rank": "J", "new_round": false, "pile": 3, "counts": {"Jordan": 6, "Alex": 6, "Reese": 6, "Remi": 13}}
+{"ts": 1797693319.5169625, "type": "play_cards", "turn": 53, "player": "Remi", "cards": ["Jc"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.517021, "type": "pass", "turn": 54, "player": "Jordan"}
+{"ts": 1797693319.517076, "type": "pass", "turn": 55, "player": "Alex"}
+{"ts": 1797693319.517143, "type": "play", "turn": 56, "player": "Reese", "count": 1, "rank": "J", "new_round": false, "pile": 4, "counts": {"Jordan": 6, "Alex": 6, "Reese": 5, "Remi": 13}, "say": "I've got plenty of those."}
+{"ts": 1797693319.5171578, "type": "play_cards", "turn": 56, "player": "Reese", "cards": ["4c"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5172186, "type": "pass", "turn": 57, "player": "Remi"}
+{"ts": 1797693319.517282, "type": "play", "turn": 58, "player": "Jordan", "count": 1, "rank": "J", "new_round": false, "pile": 5, "counts": {"Jordan": 5, "Alex": 6, "Reese": 5, "Remi": 13}}
+{"ts": 1797693319.5172966, "type": "play_cards", "turn": 58, "player": "Jordan", "cards": ["Kh"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.5173764, "type": "call", "turn": 59, "player": "Alex", "target": "Jordan"}
+{"ts": 1797693319.5173914, "type": "reveal", "turn": 59, "player": "Jordan", "cards": ["Kh"], "rank": "J", "truthful": false, "taker": "Jordan", "taken": 5, "counts": {"Jordan": 10, "Alex": 6, "Reese": 5, "Remi": 13}}
+{"ts": 1797693319.5174055, "type": "pickup", "turn": 59, "player": "Jordan", "cards": ["Jh", "Js", "Jc", "4c", "Kh"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.5174809, "type": "play", "turn": 60, "player": "Alex", "count": 2, "rank": "K", "new_round": true, "pile": 2, "counts": {"Jordan": 10, "Alex": 4, "Reese": 5, "Remi": 13}}
+{"ts": 1797693319.5174956, "type": "play_cards", "turn": 60, "player": "Alex", "cards": ["Kd", "Ks"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.5175664, "type": "play", "turn": 61, "player": "Reese", "count": 2, "rank": "K", "new_round": false, "pile": 4, "counts": {"Jordan": 10, "Alex": 4, "Reese": 3, "Remi": 13}}
+{"ts": 1797693319.517581, "type": "play_cards", "turn": 61, "player": "Reese", "cards": ["3d", "2c"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5176516, "type": "play", "turn": 62, "player": "Remi", "count": 2, "rank": "K", "new_round": false, "pile": 6, "counts": {"Jordan": 10, "Alex": 4, "Reese": 3, "Remi": 11}}
+{"ts": 1797693319.5176663, "type": "play_cards", "turn": 62, "player": "Remi", "cards": ["5d", "4d"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.5177317, "type": "pass", "turn": 63, "player": "Jordan", "say": "Really?"}
+{"ts": 1797693319.5177994, "type": "play", "turn": 64, "player": "Alex", "count": 2, "rank": "K", "new_round": false, "pile": 8, "counts": {"Jordan": 10, "Alex": 2, "Reese": 3, "Remi": 11}}
+{"ts": 1797693319.5178134, "type": "play_cards", "turn": 64, "player": "Alex", "cards": ["4s", "Qh"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.5178752, "type": "pass", "turn": 65, "player": "Reese", "say": "I've got plenty of those."}
+{"ts": 1797693319.517932, "type": "pass", "turn": 66, "player": "Remi"}
+{"ts": 1797693319.5180006, "type": "play", "turn": 67, "player": "Jordan", "count": 1, "rank": "K", "new_round": false, "pile": 9, "counts": {"Jordan": 9, "Alex": 2, "Reese": 3, "Remi": 11}}
+{"ts": 1797693319.5180166, "type": "play_cards", "turn": 67, "player": "Jordan", "cards": ["Kh"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.5180788, "type": "call", "turn": 68, "player": "Alex", "target": "Jordan", "say": "Your move."}
+{"ts": 1797693319.518095, "type": "reveal", "turn": 68, "player": "Jordan", "cards": ["Kh"], "rank": "K", "truthful": true, "taker": "Alex", "taken": 9, "counts": {"Jordan": 9, "Alex": 11, "Reese": 3, "Remi": 11}}
+{"ts": 1797693319.5181093, "type": "pickup", "turn": 68, "player": "Alex", "cards": ["Kd", "Ks", "3d", "2c", "5d", "4d", "4s", "Qh", "Kh"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.5181832, "type": "play", "turn": 69, "player": "Jordan", "count": 1, "rank": "A", "new_round": true, "pile": 1, "counts": {"Jordan": 8, "Alex": 11, "Reese": 3, "Remi": 11}}
+{"ts": 1797693319.5181987, "type": "play_cards", "turn": 69, "player": "Jordan", "cards": ["As"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.5182674, "type": "play", "turn": 70, "player": "Alex", "count": 2, "rank": "A", "new_round": false, "pile": 3, "counts": {"Jordan": 8, "Alex": 9, "Reese": 3, "Remi": 11}}
+{"ts": 1797693319.5182824, "type": "play_cards", "turn": 70, "player": "Alex", "cards": ["Kh", "Ks"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.5183651, "type": "play", "turn": 71, "player": "Reese", "count": 1, "rank": "A", "new_round": false, "pile": 4, "counts": {"Jordan": 8, "Alex": 9, "Reese": 2, "Remi": 11}}
+{"ts": 1797693319.5183814, "type": "play_cards", "turn": 71, "player": "Reese", "cards": ["6c"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5184412, "type": "call", "turn": 72, "player": "Remi", "target": "Reese"}
+{"ts": 1797693319.5184572, "type": "reveal", "turn": 72, "player": "Reese", "cards": ["6c"], "rank": "A", "truthful": false, "taker": "Reese", "taken": 4, "counts": {"Jordan": 8, "Alex": 9, "Reese": 6, "Remi": 11}}
+{"ts": 1797693319.5184715, "type": "pickup", "turn": 72, "player": "Reese", "cards": ["As", "Kh", "Ks", "6c"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5185459, "type": "play", "turn": 73, "player": "Remi", "count": 2, "rank": "3", "new_round": true, "pile": 2, "counts": {"Jordan": 8, "Alex": 9, "Reese": 6, "Remi": 9}, "say": "Easy."}
+{"ts": 1797693319.5185616, "type": "play_cards", "turn": 73, "player": "Remi", "cards": ["3s", "3h"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.5186205, "type": "pass", "turn": 74, "player": "Jordan"}
+{"ts": 1797693319.5186863, "type": "play", "turn": 75, "player": "Alex", "count": 1, "rank": "3", "new_round": false, "pile": 3, "counts": {"Jordan": 8, "Alex": 8, "Reese": 6, "Remi": 9}}
+{"ts": 1797693319.518701, "type": "play_cards", "turn": 75, "player": "Alex", "cards": ["3d"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.518765, "type": "play", "turn": 76, "player": "Reese", "count": 1, "rank": "3", "new_round": false, "pile": 4, "counts": {"Jordan": 8, "Alex": 8, "Reese": 5, "Remi": 9}}
+{"ts": 1797693319.518778, "type": "play_cards", "turn": 76, "player": "Reese", "cards": ["3c"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.518839, "type": "pass", "turn": 77, "player": "Remi", "say": "Easy."}
+{"ts": 1797693319.5188951, "type": "pass", "turn": 78, "player": "Jordan"}
+{"ts": 1797693319.518958, "type": "play", "turn": 79, "player": "Alex", "count": 2, "rank": "3", "new_round": false, "pile": 6, "counts": {"Jordan": 8, "Alex": 6, "Reese": 5, "Remi": 9}}
+{"ts": 1797693319.518972, "type": "play_cards", "turn": 79, "player": "Alex", "cards": ["Qh", "Th"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.5190344, "type": "pass", "turn": 80, "player": "Reese", "say": "All true, I promise."}
+{"ts": 1797693319.519107, "type": "play", "turn": 81, "player": "Remi", "count": 1, "rank": "3", "new_round": false, "pile": 7, "counts": {"Jordan": 8, "Alex": 6, "Reese": 5, "Remi": 8}, "say": "I've got plenty of those."}
+{"ts": 1797693319.5191245, "type": "play_cards", "turn": 81, "player": "Remi", "cards": ["5h"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.519185, "type": "call", "turn": 82, "player": "Jordan", "target": "Remi"}
+{"ts": 1797693319.5191998, "type": "reveal", "turn": 82, "player": "Remi", "cards": ["5h"], "rank": "3", "truthful": false, "taker": "Remi", "taken": 7, "counts": {"Jordan": 8, "Alex": 6, "Reese": 5, "Remi": 15}}
+{"ts": 1797693319.5192132, "type": "pickup", "turn": 82, "player": "Remi", "cards": ["3s", "3h", "3d", "3c", "Qh", "Th", "5h"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.5192862, "type": "play", "turn": 83, "player": "Jordan", "count": 3, "rank": "J", "new_round": true, "pile": 3, "counts": {"Jordan": 5, "Alex": 6, "Reese": 5, "Remi": 15}}
+{"ts": 1797693319.5193021, "type": "play_cards", "turn": 83, "player": "Jordan", "cards": ["Js", "Jc", "Jh"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.5193806, "type": "call", "turn": 84, "player": "Alex", "target": "Jordan"}
+{"ts": 1797693319.5193963, "type": "reveal", "turn": 84, "player": "Jordan", "cards": ["Js", "Jc", "Jh"], "rank": "J", "truthful": true, "taker": "Alex", "taken": 3, "counts": {"Jordan": 5, "Alex": 9, "Reese": 5, "Remi": 15}}
+{"ts": 1797693319.51941, "type": "pickup", "turn": 84, "player": "Alex", "cards": ["Js", "Jc", "Jh"], "spoiler": true, "visible_to": ["Alex"]}
+{"ts": 1797693319.5194814, "type": "play", "turn": 85, "player": "Jordan", "count": 1, "rank": "A", "new_round": true, "pile": 1, "counts": {"Jordan": 4, "Alex": 9, "Reese": 5, "Remi": 15}}
+{"ts": 1797693319.5194962, "type": "play_cards", "turn": 85, "player": "Jordan", "cards": ["4c"], "spoiler": true, "visible_to": ["Jordan"]}
+{"ts": 1797693319.519556, "type": "pass", "turn": 86, "player": "Alex", "say": "Really?"}
+{"ts": 1797693319.519622, "type": "play", "turn": 87, "player": "Reese", "count": 1, "rank": "A", "new_round": false, "pile": 2, "counts": {"Jordan": 4, "Alex": 9, "Reese": 4, "Remi": 15}, "say": "Easy."}
+{"ts": 1797693319.5196373, "type": "play_cards", "turn": 87, "player": "Reese", "cards": ["As"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5197055, "type": "play", "turn": 88, "player": "Remi", "count": 1, "rank": "A", "new_round": false, "pile": 3, "counts": {"Jordan": 4, "Alex": 9, "Reese": 4, "Remi": 14}}
+{"ts": 1797693319.5197215, "type": "play_cards", "turn": 88, "player": "Remi", "cards": ["Ah"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.5197814, "type": "pass", "turn": 89, "player": "Jordan"}
+{"ts": 1797693319.519839, "type": "pass", "turn": 90, "player": "Alex"}
+{"ts": 1797693319.5199022, "type": "play", "turn": 91, "player": "Reese", "count": 1, "rank": "A", "new_round": false, "pile": 4, "counts": {"Jordan": 4, "Alex": 9, "Reese": 3, "Remi": 14}}
+{"ts": 1797693319.519917, "type": "play_cards", "turn": 91, "player": "Reese", "cards": ["Ks"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.519978, "type": "pass", "turn": 92, "player": "Remi", "say": "I've got plenty of those."}
+{"ts": 1797693319.520033, "type": "pass", "turn": 93, "player": "Jordan"}
+{"ts": 1797693319.5200872, "type": "pass", "turn": 94, "player": "Alex"}
+{"ts": 1797693319.5201008, "type": "discard", "turn": 94, "player": "Reese", "count": 4}
+{"ts": 1797693319.5201652, "type": "play", "turn": 95, "player": "Reese", "count": 1, "rank": "K", "new_round": true, "pile": 1, "counts": {"Jordan": 4, "Alex": 9, "Reese": 2, "Remi": 14}, "say": "Easy."}
+{"ts": 1797693319.5201797, "type": "play_cards", "turn": 95, "player": "Reese", "cards": ["Kh"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.520236, "type": "call", "turn": 96, "player": "Remi", "target": "Reese"}
+{"ts": 1797693319.5202494, "type": "reveal", "turn": 96, "player": "Reese", "cards": ["Kh"], "rank": "K", "truthful": true, "taker": "Remi", "taken": 1, "counts": {"Jordan": 4, "Alex": 9, "Reese": 2, "Remi": 15}}
+{"ts": 1797693319.5202627, "type": "pickup", "turn": 96, "player": "Remi", "cards": ["Kh"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.520345, "type": "play", "turn": 97, "player": "Reese", "count": 1, "rank": "2", "new_round": true, "pile": 1, "counts": {"Jordan": 4, "Alex": 9, "Reese": 1, "Remi": 15}, "say": "I've got plenty of those."}
+{"ts": 1797693319.52036, "type": "play_cards", "turn": 97, "player": "Reese", "cards": ["2d"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.520419, "type": "call", "turn": 98, "player": "Remi", "target": "Reese"}
+{"ts": 1797693319.520433, "type": "reveal", "turn": 98, "player": "Reese", "cards": ["2d"], "rank": "2", "truthful": true, "taker": "Remi", "taken": 1, "counts": {"Jordan": 4, "Alex": 9, "Reese": 1, "Remi": 16}}
+{"ts": 1797693319.5204453, "type": "pickup", "turn": 98, "player": "Remi", "cards": ["2d"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.5205088, "type": "play", "turn": 99, "player": "Reese", "count": 1, "rank": "6", "new_round": true, "pile": 1, "counts": {"Jordan": 4, "Alex": 9, "Reese": 0, "Remi": 16}}
+{"ts": 1797693319.5205228, "type": "play_cards", "turn": 99, "player": "Reese", "cards": ["6c"], "spoiler": true, "visible_to": ["Reese"]}
+{"ts": 1797693319.5205865, "type": "call", "turn": 100, "player": "Remi", "target": "Reese"}
+{"ts": 1797693319.5206013, "type": "reveal", "turn": 100, "player": "Reese", "cards": ["6c"], "rank": "6", "truthful": true, "taker": "Remi", "taken": 1, "counts": {"Jordan": 4, "Alex": 9, "Reese": 0, "Remi": 17}}
+{"ts": 1797693319.5206144, "type": "pickup", "turn": 100, "player": "Remi", "cards": ["6c"], "spoiler": true, "visible_to": ["Remi"]}
+{"ts": 1797693319.520629, "type": "game_over", "winner": "Reese", "reason": "emptied_hand", "turns": 100, "counts": {"Jordan": 4, "Alex": 9, "Reese": 0, "Remi": 17}}
