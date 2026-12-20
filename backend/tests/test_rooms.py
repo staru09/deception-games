@@ -232,3 +232,19 @@ def test_one_seat_per_user():  # the runner maps each user id to one in-game nam
         rooms.join(r.invite, user)
     rooms.set_seats(r.id, HOST, [{"kind": "person"}] * 5)
     assert sorted(s.user_id for s in r.seats if s.user_id) == ["h", "u1"]
+
+
+@pytest.mark.parametrize("game", list(LIMITS))
+def test_all_agent_seats_allowed(game):
+    rooms = Rooms()
+    r = rooms.create(game, HOST)
+    n = LIMITS[game][0]
+    rooms.set_seats(r.id, HOST, [{"kind": "agent"}] * n)
+    assert [s.kind for s in r.seats] == ["agent"] * n
+    assert all(s.user_id is None for s in r.seats)
+    assert view(r, HOST)["you"] is None and len(view(r, HOST)["seats"]) == n
+    assert rooms.start(r.id, HOST).status == "running"
+    # host can still cancel an all-AI lobby via leave
+    r2 = rooms.create(game, HOST)
+    rooms.set_seats(r2.id, HOST, [{"kind": "agent"}] * n)
+    assert rooms.leave(r2.id, HOST).status == "cancelled"

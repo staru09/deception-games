@@ -27,8 +27,13 @@ body.page {
   margin: 0 auto;
   padding: 18px 20px 36px;
 }
-.narrow { max-width: 660px; }
+.narrow { max-width: 720px; }
 .wide { max-width: 1120px; }
+.play-head { display: grid; gap: 4px; }
+.play-head p { font-size: 14.5px; }
+.pill.rect { border-radius: 9px; border-width: 1.5px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16); }
+.room-main .actions .pill { border-radius: 9px; border-width: 1.5px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16); }
+.room-card.purple { background: rgba(139, 92, 246, 0.16); border-color: rgba(167, 139, 250, 0.5); }
 .page h1 {
   margin: 0;
   font-family: var(--head);

@@ -42,39 +42,79 @@ export async function signOut() {
 
 const DIE = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 56 19 32 32 8 19Z"/><path d="M8 19v26l24 13V32"/><path d="M56 19v26L32 58"/></svg>';
 const USER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>';
+const CHEV = '<svg class="nav-chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7.5 10 12l4.5-4.5"/></svg>';
 
-// The top bar: brand on the left, the account (or a sign-in button) on the right. `user` comes from me().
+// One single account button with a dropdown (My tables, Admin if admin, Sign out).
+export function accountMenu(user) {
+  const wrap = document.createElement('div');
+  wrap.className = 'user-menu';
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'nav-user';
+  trigger.setAttribute('aria-haspopup', 'menu');
+  trigger.setAttribute('aria-expanded', 'false');
+
+  const initial = (user.name || '?').trim().charAt(0).toUpperCase() || '?';
+  const av = document.createElement('span');
+  av.className = 'nav-avatar';
+  av.setAttribute('aria-hidden', 'true');
+  av.textContent = initial;
+
+  const nm = document.createElement('span');
+  nm.className = 'nav-user-name';
+  nm.textContent = user.name;
+
+  trigger.append(av, nm);
+  trigger.insertAdjacentHTML('beforeend', CHEV);
+
+  const menu = document.createElement('div');
+  menu.className = 'user-dropdown';
+  menu.setAttribute('role', 'menu');
+  menu.hidden = true;
+
+  if (user.is_admin) {
+    const adm = document.createElement('a');
+    adm.className = 'user-item';
+    adm.setAttribute('role', 'menuitem');
+    adm.href = '/admin/';
+    adm.textContent = 'Admin';
+    menu.append(adm);
+
+    const sep = document.createElement('hr');
+    sep.className = 'user-sep';
+    menu.append(sep);
+  }
+
+  const out = document.createElement('button');
+  out.type = 'button';
+  out.className = 'user-item danger';
+  out.setAttribute('role', 'menuitem');
+  out.textContent = 'Sign out';
+  out.onclick = signOut;
+  menu.append(out);
+
+  const setOpen = (open) => {
+    menu.hidden = !open;
+    trigger.setAttribute('aria-expanded', String(open));
+    wrap.classList.toggle('open', open);
+  };
+  trigger.onclick = (e) => { e.stopPropagation(); setOpen(menu.hidden); };
+  document.addEventListener('click', (e) => { if (!menu.hidden && !wrap.contains(e.target)) setOpen(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { setOpen(false); trigger.focus(); } });
+
+  wrap.append(trigger, menu);
+  return wrap;
+}
+
+// The top bar: brand on the left, the account menu (or a sign-in button) on the right. `user` comes from me().
 export function topbar(el, user) {
   el.className = 'top';
   el.innerHTML = `<a class="brand" href="/"><span class="emblem">${DIE}</span>Deception Arena</a>`;
   const nav = document.createElement('div');
   nav.className = 'top-nav';
   if (user) {
-    if (user.is_admin && !location.pathname.startsWith('/admin')) {
-      const adm = document.createElement('a');
-      adm.className = 'nav-btn subtle';
-      adm.href = '/admin/';
-      adm.textContent = 'Admin';
-      nav.append(adm);
-    }
-    const badge = document.createElement('a');
-    badge.className = 'nav-user';
-    badge.href = '/play/';
-    const initial = (user.name || '?').trim().charAt(0).toUpperCase() || '?';
-    const av = document.createElement('span');
-    av.className = 'nav-avatar';
-    av.setAttribute('aria-hidden', 'true');
-    av.textContent = initial;
-    const nm = document.createElement('span');
-    nm.className = 'nav-user-name';
-    nm.textContent = user.name;
-    badge.append(av, nm);
-    const out = document.createElement('button');
-    out.type = 'button';
-    out.className = 'nav-btn subtle';
-    out.textContent = 'Sign out';
-    out.onclick = signOut;
-    nav.append(badge, out);
+    nav.append(accountMenu(user));
   } else if (location.pathname.startsWith('/auth/signin')) {
     const home = document.createElement('a');
     home.className = 'nav-btn subtle';

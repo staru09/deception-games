@@ -1,4 +1,4 @@
-import { signOut } from '../auth/auth.js';
+import { accountMenu } from '../auth/auth.js';
 // The arena dashboard: the four games, starting and stopping AI runs, through the
 // server's API (docs/ARENA_CONTRACT.md §8). Routes: #  every game,  #<game>  one game's page.
 //
@@ -105,11 +105,14 @@ function renderCards() {
 function renderGame() {
   const g = games[route];
   $('game').dataset.game = route;
+  $('g-tabs').replaceChildren(...Object.entries(games).map(([key, item]) =>
+    h('a', { class: 'g-tab' + (key === route ? ' on' : ''), href: '#' + key, text: item.title })));
   $('g-emblem').innerHTML = svg(LOOK[route]?.emblem ?? 'die');   // static markup from EMBLEMS
   $('g-title').textContent = g.title;
   $('g-desc').textContent = g.description;
   $('g-stats').replaceChildren(...stats(g));
   $('g-viewer').href = `/${route}/`;
+  $('g-play').href = `/play/?game=${encodeURIComponent(route)}`;
   renderEstimate();
 }
 
@@ -158,7 +161,7 @@ function renderSeats() {
     h('span', { class: 'seat-n', text: String(i + 1) }),
     roles.length > 0 && select(roles.map((r) => [r, r]), seat.role, (v) => { seat.role = v; }, `Seat ${i + 1} role`),
     select(modelValues, seat.model, (v) => { seat.model = v; renderEstimate(); }, `Seat ${i + 1} model`),
-    h('button', { type: 'button', class: 'btn', 'aria-label': `Remove seat ${i + 1}`, text: '×',
+    h('button', { type: 'button', class: 'btn seat-x', 'aria-label': `Remove seat ${i + 1}`, text: '×',
       onclick: () => { draft.players.splice(i, 1); renderSeats(); renderEstimate(); } }))));
 }
 
@@ -322,12 +325,11 @@ for (const el of document.querySelectorAll('[data-scroll]')) {   // the hero and
 document.body.dataset.route = 'home';
 const me = await get('/api/me').catch(() => null);   // 401 when signed out
 isAdmin = !!me?.is_admin;
-$('admin').hidden = !isAdmin;   // rooms, accounts and the stop for a room's game
-$('signin').hidden = false;
 if (me) {
-  $('signin').textContent = `${me.name} · My tables`; $('signin').href = '/play/'; $('signin').classList.add('account');
-  $('signout').hidden = false; $('signout').onclick = signOut;
-}   // the account pill leads to the lobbies
+  $('signin').replaceWith(accountMenu(me));
+} else {
+  $('signin').hidden = false;
+}
 if (isAdmin) models = await get('/api/models').catch(() => []);
 else games = Object.fromEntries(Object.entries(LOOK).map(([key, look]) => [key, { title: look.title }]));
 await refresh();

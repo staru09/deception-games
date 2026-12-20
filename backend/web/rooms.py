@@ -160,8 +160,6 @@ class Rooms:
                     raise RoomError(400, f"too many {r} seats")
                 pool.remove(r)
             slots = [s for s in new if s.kind == "person"]
-            if not slots:
-                raise RoomError(400, "at least one seat is for a person")
             # seated people keep their places in order, the host first; extras are unseated
             seated = sorted((s for s in room.seats if s.user_id), key=lambda s: s.user_id != room.host_id)
             for slot, old in zip(slots, seated):

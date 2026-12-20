@@ -14,11 +14,11 @@ export const canStart = (view) => !!view.seats && view.seats.every((s) => !s.use
 if (typeof document !== 'undefined') page();
 
 const GAMES = {
-  senate: { title: 'Secret Hitler', min: 5, max: 10, color: 'green' },
-  poker: { title: 'Poker', min: 2, max: 2, color: 'blue' },
-  mafia: { title: 'Mafia', min: 4, max: 10, color: 'red' },
-  misinformation: { title: 'Blood on the Clocktower', min: 4, max: 10, color: 'yellow' },
-  bluff: { title: 'Bluff', min: 4, max: 4, color: 'red' },
+  senate: { title: 'Secret Hitler', min: 5, max: 10, color: 'green', tag: 'Pass laws in the open. Unmask the traitor.' },
+  poker: { title: 'Poker', min: 2, max: 2, color: 'blue', tag: 'Read the table. Raise the stakes. Never blink.' },
+  mafia: { title: 'Mafia', min: 4, max: 10, color: 'red', tag: 'Lie by night. Survive the vote by day.' },
+  misinformation: { title: 'Blood on the Clocktower', min: 4, max: 10, color: 'yellow', tag: 'Every whisper hides a trap. Trust no claim.' },
+  bluff: { title: 'Bluff', min: 4, max: 4, color: 'purple', tag: 'Play it straight — or call their lie.' },
 };
 const SETTINGS = {   // [key, label] per game
   senate: [['senate_choice_s', 'Choice timer (s)'], ['senate_say_s', 'Speech timer (s)'], ['discussion_rounds', 'Discussion rounds']],
@@ -61,6 +61,7 @@ async function listPage() {
   }
   const game = Object.hasOwn(GAMES, params.get('game')) ? params.get('game') : 'senate';
   $('title').textContent = `Play ${GAMES[game].title}`;
+  if ($('subtitle')) $('subtitle').textContent = GAMES[game].tag ?? '';
   $('games').replaceChildren(...Object.entries(GAMES).map(([key, g]) =>
     h('a', { class: 'chip' + (key === game ? ' on' : ''), href: `?game=${key}` }, g.title)));
   $('new').onclick = guarded(async () => {
@@ -107,7 +108,7 @@ async function roomPage(user) {
     $('start').hidden = !(lobby && view.seats);
     $('start').disabled = !canStart(view);
     $('start').onclick = () => send('/start', 'POST', {});
-    $('leave').hidden = !(lobby && view.you);
+    $('leave').hidden = !(lobby && (view.you || view.seats));
     $('leave').onclick = guarded(async () => { await api(`/api/rooms/${id}/leave`, { method: 'POST', body: {} }); location.href = '/play/'; });
     if (!lobby && !running) say(view.status === 'cancelled' ? 'This room was cancelled.' : 'This game has finished.');
   }

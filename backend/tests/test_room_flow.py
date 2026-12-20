@@ -259,3 +259,20 @@ def test_ws_requires_session_and_origin(client):
         with pytest.raises(WebSocketDisconnect) as closed:  # closed cleanly by the server
             ws.receive_json()
         assert closed.value.code == 1000
+
+
+def test_all_agent_room_runs_to_end(client):
+    ana = login(client, "ana")
+    room = api(client, ana, "POST", "/api/rooms", {"game": "senate"}).json()
+    rid = room["id"]
+    seats = [{"kind": "agent", "model": "mock"}] * 5
+    res = api(client, ana, "PUT", f"/api/rooms/{rid}/seats", {"seats": seats})
+    assert res.status_code == 200 and res.json()["you"] is None
+    out = []
+    with connect(client, rid, ana) as ws:
+        t = in_thread(play, ws, out)
+        assert api(client, ana, "POST", f"/api/rooms/{rid}/start").status_code == 200
+        t.join(60)
+        assert not t.is_alive(), "all-agent game did not end"
+    assert game_part(out)[0]["you"] is None and out[-1]["type"] == "over"
+    assert api(client, ana, "GET", f"/api/rooms/{rid}").json()["status"] == "finished"

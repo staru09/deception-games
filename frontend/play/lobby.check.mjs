@@ -15,6 +15,9 @@ assert.equal(seatSummary(host(person(0, true), agent(1))), '2 of 2 ready');
 assert.equal(canStart(host(person(0, true), agent(1))), true);
 // an empty person seat has no one to wait for
 assert.equal(canStart(host(person(0, true), { seat_no: 1, kind: 'person', user_id: null, ready: false })), true);
+// an all-agent table is immediately ready to start
+assert.equal(seatSummary(host(agent(0), agent(1), agent(2), agent(3))), '4 of 4 ready');
+assert.equal(canStart(host(agent(0), agent(1), agent(2), agent(3))), true);
 
 // non-host view: no seat details
 const guest = { id: 'x', game: 'senate', status: 'lobby', seats_total: 6, you: { ready: false }, settings: {} };

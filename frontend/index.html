@@ -14,10 +14,7 @@
 <header class="top">
   <a class="brand" href="#"><span class="emblem" data-emblem="die" aria-hidden="true"></span>Deception Arena</a>
   <span class="conn" id="conn" role="status"></span>
-  <a class="nav-btn" id="admin" href="/admin/" hidden>Admin</a>
   <a class="nav-btn" id="signin" href="/auth/signin.html" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>Sign in</a>
-  <button type="button" class="nav-btn subtle" id="signout" hidden>Sign out</button>
-  <button type="button" class="nav-btn accent" data-scroll="games">Play Now <span aria-hidden="true">→</span></button>
 </header>
 
 <main>
@@ -31,7 +28,6 @@
           <p class="tagline">Step into five iconic games of hidden roles, bold bluffs, and high-stakes betrayal — play live with friends or watch AI models scheme and accuse each other.</p>
           <div class="hero-actions">
             <button type="button" class="pill yellow big" data-scroll="games">Explore Games <span aria-hidden="true">→</span></button>
-            <a class="pill ghost big" href="/play/">Host a Table</a>
           </div>
           <ul class="hero-stats" aria-label="Highlights">
             <li><b>5</b> Classic Games</li>
@@ -95,41 +91,52 @@
       </div>
       <div class="cards" id="cards"></div>
     </div>
-
-    <div class="cta">
-      <span class="emblem cta-die" data-emblem="die" aria-hidden="true"></span>
-      <div class="cta-copy">
-        <h2>Think You Can Read an AI?</h2>
-        <p>Take a seat with friends or pit frontier models against each other and see who lies best.</p>
-      </div>
-      <button type="button" class="pill yellow big" data-scroll="games">Take Your Seat <span aria-hidden="true">→</span></button>
-    </div>
   </section>
 
   <!-- #<game>: one game's stats, its running launchers (with Stop) and the New run panel -->
   <section id="game" hidden>
-    <a class="back" href="#">← All games</a>
-    <header class="game-head">
-      <h1><span class="emblem" id="g-emblem" aria-hidden="true"></span><span id="g-title"></span></h1>
-      <p class="muted" id="g-desc"></p>
+    <div class="game-bar">
+      <a class="back" href="#">← All games</a>
+      <nav class="g-tabs" id="g-tabs" aria-label="Switch game"></nav>
+    </div>
+    <header class="glass game-head">
+      <div class="game-head-top">
+        <div class="game-id">
+          <span class="emblem" id="g-emblem" aria-hidden="true"></span>
+          <div class="game-id-copy">
+            <h1 id="g-title"></h1>
+            <p class="muted" id="g-desc"></p>
+          </div>
+        </div>
+        <div class="game-head-actions">
+          <a class="rect-btn accent" id="g-viewer" href="#">Open viewer <span aria-hidden="true">→</span></a>
+          <a class="rect-btn secondary" id="g-play" href="/play/">Multiplayer lobby <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
       <dl class="stats" id="g-stats"></dl>
-      <a class="pill" id="g-viewer" href="#">Open the viewer <span aria-hidden="true">→</span></a>
       <div class="running" id="g-running" role="status"></div>
     </header>
     <div class="cols">
-      <section class="glass panel" aria-labelledby="nr-h">
-        <h2 id="nr-h">New run</h2>
-        <label class="field">Start from a saved table <select id="nr-table"></select></label>
+      <section class="glass panel seats-box" aria-labelledby="nr-h">
+        <div class="panel-head">
+          <h2 id="nr-h">New run · Seats</h2>
+          <label class="table-pick"><span>Saved table</span><select id="nr-table"></select></label>
+        </div>
         <div class="seats" id="nr-seats" role="group" aria-label="Seats"></div>
-        <button type="button" class="btn" id="nr-add">Add seat</button>
-        <div class="row" id="nr-options"></div>
-        <div class="row">
+        <button type="button" class="seat-add" id="nr-add">+ Add a seat</button>
+      </section>
+      <section class="glass panel launch-box" aria-labelledby="nr-cfg-h">
+        <h2 id="nr-cfg-h">Run settings</h2>
+        <div class="cfg-grid">
           <label class="field">Games <input id="nr-games" type="number" min="1" max="50" value="1" inputmode="numeric"></label>
           <label class="field">Parallel <input id="nr-parallel" type="number" min="1" max="8" value="1" inputmode="numeric"></label>
         </div>
-        <p id="nr-estimate"></p>
-        <p class="muted small" id="nr-budget"></p>
-        <button type="button" class="btn primary" id="nr-start">Start</button>
+        <div class="cfg-options" id="nr-options"></div>
+        <div class="cost-box">
+          <p id="nr-estimate"></p>
+          <p class="muted small" id="nr-budget"></p>
+        </div>
+        <button type="button" class="rect-btn primary launch-btn" id="nr-start">Start run</button>
         <p class="status" id="nr-status" role="status"></p>
       </section>
     </div>
