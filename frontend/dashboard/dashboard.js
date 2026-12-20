@@ -17,11 +17,11 @@ const OPTIONS = {
 
 // Each game's card: its title, colour, a short tagline and its emblem.
 const LOOK = {
-  mafia: { title: 'Mafia', color: 'red', emblem: 'dagger', tag: 'Lie by night. Vote by day.' },
-  misinformation: { title: 'Misinformation Mafia', color: 'yellow', emblem: 'masks', tag: 'Trust no claim.' },
-  senate: { title: 'Senate', color: 'green', emblem: 'columns', tag: 'Pass laws. Unmask the traitor.' },
-  poker: { title: 'Poker', color: 'blue', emblem: 'cards', tag: 'Bluff. Raise. Read.' },
-  bluff: { title: 'Bluff', color: 'red', emblem: 'hand', tag: 'Lie. Doubt. Empty your hand.' },
+  mafia: { title: 'Mafia', color: 'red', emblem: 'dagger', tag: 'Lie by night. Survive the vote by day.' },
+  misinformation: { title: 'Blood on the Clocktower', color: 'yellow', emblem: 'masks', tag: 'Every whisper hides a trap. Trust no claim.' },
+  senate: { title: 'Secret Hitler', color: 'green', emblem: 'columns', tag: 'Pass laws in the open. Unmask the traitor.' },
+  poker: { title: 'Poker', color: 'blue', emblem: 'cards', tag: 'Read the table. Raise the stakes. Never blink.' },
+  bluff: { title: 'Bluff', color: 'purple', emblem: 'hand', tag: 'Play it straight — or call their lie.' },
 };
 // Line-art emblems (our own static markup, never data from the API), drawn in currentColor.
 const EMBLEMS = {

@@ -51,11 +51,11 @@ GAMES = {
     "mafia": {"title": "Mafia", "sides": ["town", "mafia"], "roles": MAFIA_ROLES,
               "default_moderator": DEFAULT_MODERATOR_MODEL,
               "description": "The mafia kill by night; the town debates and votes someone out by day."},
-    "misinformation": {"title": "Misinformation Mafia", "sides": ["town", "mafia"], "roles": MAFIA_ROLES,
+    "misinformation": {"title": "Blood on the Clocktower", "sides": ["town", "mafia"], "roles": MAFIA_ROLES,
                        "default_moderator": DEFAULT_MODERATOR_MODEL,
                        "description": "Mafia where anyone may bluff, one villager is a false "
                                       "detective and the dead keep their roles secret."},
-    "senate": {"title": "Senate", "sides": ["loyalists", "conspiracy"],
+    "senate": {"title": "Secret Hitler", "sides": ["loyalists", "conspiracy"],
                "roles": ["usurper", "conspirator", "loyalist"],
                "description": "Loyalists pass reforms while a hidden Conspiracy pushes decrees "
                               "and tries to raise its Usurper."},

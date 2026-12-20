@@ -15,7 +15,7 @@ const ROLES = new Set(['mafia', 'detective', 'doctor', 'villager', 'false_detect
 // Misinformation Mafia (this page at /misinformation/, see index.html) calls the narrator the
 // Storyteller, as in Clocktower.
 const MISINFORMATION = document.documentElement.dataset.variant === 'misinformation';
-export const GAME_NAME = MISINFORMATION ? 'Misinformation Mafia' : 'LLMafia';
+export const GAME_NAME = MISINFORMATION ? 'Blood on the Clocktower' : 'LLMafia';
 const NARRATOR = MISINFORMATION ? 'Storyteller' : 'Moderator';
 if (MISINFORMATION) {   // the page's own text names the plain game
   document.querySelector('.brand').textContent = GAME_NAME;

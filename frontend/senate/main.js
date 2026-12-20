@@ -17,7 +17,7 @@ if (game.empty === 'signin' || game.empty === 'lobby') {
 } else if (game.empty) {
   const box = $('empty');
   box.hidden = false;
-  box.textContent = game.message ?? (game.empty === 'none' ? 'No Senate games yet.' : `Game ${game.id} was not found.`);
+  box.textContent = game.message ?? (game.empty === 'none' ? 'No Secret Hitler games yet.' : `Game ${game.id} was not found.`);
 } else {
   const app = $('app');
   app.hidden = false;

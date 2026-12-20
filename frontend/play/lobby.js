@@ -14,10 +14,10 @@ export const canStart = (view) => !!view.seats && view.seats.every((s) => !s.use
 if (typeof document !== 'undefined') page();
 
 const GAMES = {
-  senate: { title: 'Senate', min: 5, max: 10, color: 'green' },
+  senate: { title: 'Secret Hitler', min: 5, max: 10, color: 'green' },
   poker: { title: 'Poker', min: 2, max: 2, color: 'blue' },
   mafia: { title: 'Mafia', min: 4, max: 10, color: 'red' },
-  misinformation: { title: 'Misinformation Mafia', min: 4, max: 10, color: 'yellow' },
+  misinformation: { title: 'Blood on the Clocktower', min: 4, max: 10, color: 'yellow' },
   bluff: { title: 'Bluff', min: 4, max: 4, color: 'red' },
 };
 const SETTINGS = {   // [key, label] per game
