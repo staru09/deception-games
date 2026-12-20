@@ -149,7 +149,7 @@ export function accountMenu(user) {
 // The top bar: brand on the left, theme toggle + account menu (or sign-in) on the right. `user` comes from me().
 export function topbar(el, user) {
   el.className = 'top';
-  el.innerHTML = `<a class="brand" href="/"><span class="brand-dot" aria-hidden="true"></span>deception<em>arena</em></a>`;
+  el.innerHTML = `<a class="brand" href="/"><span class="brand-dot" aria-hidden="true"></span>DECEPTION <em>ARENA</em></a>`;
   const nav = document.createElement('div');
   nav.className = 'top-nav';
   nav.append(themeToggle());
