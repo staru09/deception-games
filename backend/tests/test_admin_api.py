@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from test_auth import H, dev_login
+from test_auth import H, admin_login, dev_login
 
 ROUTES = [("GET", "/api/games"), ("GET", "/api/tables?game=senate"), ("GET", "/api/budget"),
           ("GET", "/api/launches"), ("POST", "/api/launch"), ("POST", "/api/stop"),
@@ -18,14 +18,15 @@ def send(client, method, path):
 def test_admin_routes_need_admin(client):
     for method, path in ROUTES + [("GET", "/api/models")]:
         assert send(client, method, path).status_code == 401, path
-    dev_login(client, "ana")
-    for method, path in ROUTES:
-        assert send(client, method, path).status_code == 403, path
+    for name in ("ana", "admin"):
+        dev_login(client, name)
+        for method, path in ROUTES:
+            assert send(client, method, path).status_code == 403, (name, path)
     assert client.get("/api/models").status_code == 200  # lobbies need it
 
 
 def test_games_summary_for_admin(client):
-    dev_login(client, "admin")
+    admin_login(client)
     assert list(client.get("/api/games").json()) == ["mafia", "misinformation", "senate", "poker", "bluff"]
     assert any(m["id"] == "mock" for m in client.get("/api/models").json())
     assert client.get("/api/tables?game=nope").status_code == 400
@@ -38,7 +39,7 @@ def test_data_route_admin_only(client):
     (root.parent / "planted.txt").write_text("outside")
     dev_login(client, "ana")
     assert client.get("/senate/games/index.json").status_code == 403
-    dev_login(client, "admin")
+    admin_login(client)
     assert client.get("/senate/games/index.json").json() == [{"id": "0001"}]
     assert client.get("/senate/games/../planted.txt").status_code == 404
     assert client.get("/senate/games/..%2fplanted.txt").status_code == 404
@@ -46,7 +47,7 @@ def test_data_route_admin_only(client):
 
 def test_launch_mock_senate(client):
     import server
-    dev_login(client, "admin")
+    admin_login(client)
     table = server.read_json(server.CONFIG_DIR / "senate" / "mock_5p.json")
     r = client.post("/api/launch", headers=H, json={"game": "senate", "table": table, "games": 1, "parallel": 1})
     assert r.status_code == 200, r.text

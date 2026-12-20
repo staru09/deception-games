@@ -20,6 +20,10 @@ def no_real_supabase(monkeypatch):
     records.reset()
 
 
+TEST_JWT_SECRET = "test-supabase-jwt-secret-0123456789"
+TEST_ADMIN_EMAIL = "admin@example.com"
+
+
 def arena_env(monkeypatch, tmp_path):
     """The test server's environment: data dirs under tmp_path, dev login, no pacing, no network."""
     for var in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_JWT_SECRET",
@@ -35,7 +39,8 @@ def arena_env(monkeypatch, tmp_path):
     for var, value in {"ARENA_DEV_AUTH": "1", "ARENA_AGENT_PACE": "0",
                        "OPENROUTER_BASE_URL": "http://127.0.0.1:9",
                        "ARENA_SESSION_SECRET": "test-session-secret-0123456789abcdef",
-                       "ARENA_ADMIN_EMAILS": "admin@dev.local"}.items():
+                       "SUPABASE_JWT_SECRET": TEST_JWT_SECRET,
+                       "ARENA_ADMIN_EMAILS": TEST_ADMIN_EMAIL}.items():
         monkeypatch.setenv(var, value)
 
 

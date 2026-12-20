@@ -8,12 +8,12 @@ from fastapi.testclient import TestClient
 
 from arena.person import Channel
 from conftest import arena_env
-from test_room_flow import ORIGIN, api, connect, events, game_part, in_thread, login
+from test_room_flow import ORIGIN, api, connect, events, game_part, in_thread, login, login_admin
 from web.app import create_app
 
 import mafia_person
 
-BANNED = ("person", "mock", "agent", "model", "admin@", "dev-admin", "ben@", "dev-ben")
+BANNED = ("person", "mock", "agent", "model", "admin@", "dev-admin", "u-admin", "ben@", "dev-ben")
 
 
 @pytest.fixture(autouse=True)
@@ -154,7 +154,7 @@ def test_takeover_spawns_agent(tmp_path):
 def mafia_room(client, game, n, person_role, vote_s, guests=()):
     """The admin hosts a room: seat 0 is the admin (a person with a fixed role), then the guests
     ((login headers, role): people who join), the rest mock agents."""
-    admin = login(client, "admin")
+    admin = login_admin(client)
     room = api(client, admin, "POST", "/api/rooms", {"game": game}).json()
     rid = room["id"]
     seats = [{"kind": "person", "role": role} for role in (person_role, *(r for _, r in guests))]

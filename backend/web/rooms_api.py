@@ -141,7 +141,12 @@ async def admin_cancel(room_id: str, request: Request, admin: User = Depends(req
 
 @router.get("/api/admin/users", dependencies=[Depends(require_admin)])
 def admin_users(request: Request):
-    return Profiles(request.app.state.settings).all()
+    s = request.app.state.settings
+    return [
+        {**u, "is_admin": bool(u.get("is_admin")) and not str(u.get("id", "")).startswith("dev-")
+                          and str(u.get("email", "")).lower() in s.admin_emails}
+        for u in Profiles(s).all()
+    ]
 
 
 # ---- the room socket

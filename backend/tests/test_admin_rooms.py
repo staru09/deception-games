@@ -9,8 +9,8 @@ import pytest
 from arena.agent import Agent, StopGame, Stopped
 from arena.person import Channel
 from test_mafia_people import gone, mafia_room, wait_for
-from test_room_flow import (BANNED, ORIGIN, api, connect, events, game_part, in_thread, login, play, read_until,
-                            senate_room)
+from test_room_flow import (BANNED, ORIGIN, api, connect, events, game_part, in_thread, login, login_admin, play,
+                            read_until, senate_room)
 
 
 def watch(client, room_id, who):
@@ -22,9 +22,9 @@ def admin_room(client, admin, rid):
 
 
 def test_admin_rooms_requires_admin(client):
-    ana, admin = login(client, "ana"), login(client, "admin")
+    ana, dev_admin, admin = login(client, "ana"), login(client, "admin"), login_admin(client)
     rid = api(client, ana, "POST", "/api/rooms", {"game": "senate"}).json()["id"]
-    for who, status in (({}, 401), (ana, 403)):
+    for who, status in (({}, 401), (ana, 403), (dev_admin, 403)):
         assert api(client, who, "GET", "/api/admin/rooms").status_code == status
         assert api(client, who, "GET", "/api/admin/users").status_code == status
         assert api(client, who, "POST", f"/api/admin/rooms/{rid}/cancel").status_code == status
@@ -35,8 +35,15 @@ def test_admin_rooms_requires_admin(client):
     assert room["created_at"] and room["started_at"] is None and room["ended_at"] is None
     users = api(client, admin, "GET", "/api/admin/users").json()
     assert sorted((u["name"], u["email"], u["is_admin"]) for u in users) == [
-        ("admin", "admin@dev.local", True), ("ana", "ana@dev.local", False)]
+        ("admin", "admin@dev.local", False), ("admin", "admin@example.com", True), ("ana", "ana@dev.local", False)]
     assert all("consented_at" in u for u in users)
+    # even a stale dev-admin profile marked is_admin=True on disk is reported as non-admin
+    p_path = client.app.state.settings.data_dir / "profiles.json"
+    rows = json.loads(p_path.read_text())
+    rows["dev-admin"]["is_admin"] = True
+    p_path.write_text(json.dumps(rows))
+    refreshed = {u["id"]: u["is_admin"] for u in api(client, admin, "GET", "/api/admin/users").json()}
+    assert refreshed["dev-admin"] is False and refreshed["u-admin"] is True
     assert api(client, admin, "POST", f"/api/admin/rooms/{rid}/cancel").json()["status"] == "cancelled"
     assert admin_room(client, admin, rid)["ended_at"]
     assert api(client, admin, "POST", "/api/admin/rooms/nope/cancel").status_code == 404
@@ -65,7 +72,7 @@ def waiting_on_a_person(client, rid):
 
 def test_admin_cancel_running_senate(client, tmp_path):
     rid, ana, ben = senate_room(client)
-    cy, admin = login(client, "cy"), login(client, "admin")
+    cy, admin = login(client, "cy"), login_admin(client)
     other = api(client, cy, "POST", "/api/rooms", {"game": "senate"}).json()["id"]  # cy alone with four agents
     api(client, cy, "POST", f"/api/rooms/{other}/ready", {"ready": True})
     out = {"ana": [], "ben": [], "cy": []}
@@ -117,7 +124,7 @@ def test_admin_cancel_running_mafia(client, tmp_path):
 
 def test_spectator_gets_public_only(client):
     rid, ana, ben = senate_room(client)
-    admin = login(client, "admin")
+    admin = login_admin(client)
     out = {"ana": [], "ben": [], "ben_watch": [], "admin_watch": []}
     with ExitStack() as stack:
         sockets = {"ana": connect(client, rid, ana), "ben": connect(client, rid, ben),

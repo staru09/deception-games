@@ -19,6 +19,19 @@ def supabase_token(secret, exp=3600, **extra):
     return jwt.encode(claims, secret, algorithm="HS256")
 
 
+def admin_login(client, email=None, name="admin", sub="u-admin"):
+    """Sign in via /api/session with a Google-provider Supabase JWT for the configured admin email."""
+    s = client.app.state.settings
+    token = supabase_token(
+        s.supabase_jwt_secret,
+        sub=sub,
+        email=email or next(iter(s.admin_emails)),
+        user_metadata={"full_name": name},
+        app_metadata={"provider": "google"},
+    )
+    return client.post("/api/session", json={"access_token": token}, headers=H)
+
+
 def test_dev_login_sets_session(client):
     assert dev_login(client, "ana").status_code == 200
     me = client.get("/api/me").json()
@@ -27,8 +40,28 @@ def test_dev_login_sets_session(client):
 
 
 def test_admin_by_email(client):
-    dev_login(client, "admin")
+    assert admin_login(client).status_code == 200
     assert client.get("/api/me").json()["is_admin"] is True
+    # A Google account whose email is not in ARENA_ADMIN_EMAILS is not an admin.
+    client.cookies.clear()
+    assert admin_login(client, email="other@example.com", name="other", sub="u-other").status_code == 200
+    assert client.get("/api/me").json()["is_admin"] is False
+
+
+def test_dev_login_cannot_become_admin(client, monkeypatch):
+    """Typing 'admin' in dev-login never grants admin control, even if admin@dev.local is in ARENA_ADMIN_EMAILS."""
+    from web.app import create_app
+    assert dev_login(client, "admin").json()["is_admin"] is False
+    assert client.get("/api/me").json()["is_admin"] is False
+    assert client.get("/api/admin/rooms").status_code == 403
+    assert client.get("/api/games").status_code == 403
+    client.cookies.clear()
+    monkeypatch.setenv("ARENA_ADMIN_EMAILS", "admin@dev.local,admin@example.com")
+    client.app.state.settings = create_app().state.settings
+    assert dev_login(client, "admin").json()["is_admin"] is False
+    assert client.get("/api/me").json()["is_admin"] is False
+    assert client.get("/api/admin/rooms").status_code == 403
+    assert client.get("/api/games").status_code == 403
 
 
 def test_logout_and_anonymous(client):
@@ -119,7 +152,7 @@ def test_profiles(client):
 
 def test_admin_is_read_live(client, monkeypatch):
     from web.app import create_app
-    dev_login(client, "admin")
+    assert admin_login(client).json()["is_admin"] is True
     monkeypatch.setenv("ARENA_ADMIN_EMAILS", "")
     client.app.state.settings = create_app().state.settings
     assert client.get("/api/me").json()["is_admin"] is False

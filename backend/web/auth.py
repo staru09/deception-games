@@ -21,13 +21,12 @@ class User:
     email: str
     name: str
     is_admin: bool
-    google: bool = False  # signed in with Google: only such an account, or a dev one, may be an admin
+    google: bool = False  # signed in with Google: only a Google account in ARENA_ADMIN_EMAILS may be an admin
 
 
-def may_be_admin(user_id, email, google, settings) -> bool:
-    """An admin email counts only behind Google sign-in (or dev login): Supabase's Email provider would
-    let anyone sign up with an admin's address if its confirmation were off."""
-    return email in settings.admin_emails and (google or user_id.startswith("dev-"))
+def may_be_admin(email: str, google: bool, settings: Settings) -> bool:
+    """An admin email counts only behind Google sign-in: never via dev login or Supabase's Email provider."""
+    return google is True and email.lower() in settings.admin_emails
 
 
 @lru_cache(maxsize=4)
@@ -63,7 +62,7 @@ def read_session(token: str | None, settings: Settings) -> User | None:
         if c["id"].startswith("dev-") and not settings.dev_auth:  # dev sessions die with dev mode
             return None
         google = c.get("google") is True
-        return User(c["id"], c["email"], c["name"], may_be_admin(c["id"], c["email"], google, settings), google)  # admin is read live
+        return User(c["id"], c["email"], c["name"], may_be_admin(c["email"], google, settings), google)  # admin is read live
     except (jwt.PyJWTError, KeyError):
         return None
 
@@ -138,7 +137,7 @@ def session(body: dict, request: Request, response: Response):  # plain def: the
         email = claims["email"].lower()
         name = (claims.get("user_metadata") or {}).get("full_name") or email.split("@")[0]
         google = (claims.get("app_metadata") or {}).get("provider") == "google"
-        user = User(claims["sub"], email, name, may_be_admin(claims["sub"], email, google, s), google)
+        user = User(claims["sub"], email, name, may_be_admin(email, google, s), google)
     except (PermissionError, KeyError, TypeError, ValueError, AttributeError):
         raise HTTPException(401, "bad token")
     return _sign_in(user, s, request, response)
@@ -156,7 +155,7 @@ async def dev_login(request: Request, response: Response):
     if not name:
         raise HTTPException(400, "name needed")
     email = name.lower() + "@dev.local"
-    return _sign_in(User("dev-" + name, email, name, email in s.admin_emails), s, request, response)
+    return _sign_in(User("dev-" + name, email, name, False), s, request, response)
 
 
 @router.post("/api/logout", dependencies=[Depends(post_guard)])

@@ -3,8 +3,8 @@ touched.
 
     python server.check.py
 
-Starts the server on a free port (dev login on, admin@dev.local an admin; every request
-carries the admin's session cookie) with LLMAFIA_GAMES_DIR, SENATE_GAMES_DIR, POKER_GAMES_DIR, BLUFF_GAMES_DIR and
+Starts the server on a free port (test Supabase JWT secret set, admin@example.com an admin; every request
+carries the admin's Google-signed session cookie) with LLMAFIA_GAMES_DIR, SENATE_GAMES_DIR, POKER_GAMES_DIR, BLUFF_GAMES_DIR and
 ARENA_LAUNCHES_DIR in a temporary directory and without OPENROUTER_API_KEY, then checks:
   1. the Mafia and Misinformation indexes filtered by variant (also on odd spellings of the
      path, and after a game id is reused), and /api/games, on fake games;
@@ -36,6 +36,11 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+import jwt
+
+CHECK_JWT_SECRET = "check-supabase-jwt-secret-0123456789"
+CHECK_ADMIN_EMAIL = "admin@example.com"
 
 BACKEND_DIR = Path(__file__).resolve().parent
 CONFIG_DIR = BACKEND_DIR / "configurations"
@@ -135,9 +140,15 @@ def start_server(log_file):
 
 def sign_in_as_admin():
     global COOKIE
-    status, _, headers = post("/api/dev-login", {"name": "admin"}, Cookie=None)
+    token = jwt.encode(
+        {"sub": "u-check-admin", "email": CHECK_ADMIN_EMAIL, "aud": "authenticated",
+         "exp": int(time.time()) + 3600, "user_metadata": {"full_name": "admin"},
+         "app_metadata": {"provider": "google"}},
+        CHECK_JWT_SECRET, algorithm="HS256",
+    )
+    status, _, headers = post("/api/session", {"access_token": token}, Cookie=None)
     COOKIE = headers.get("Set-Cookie", "").split(";")[0] if status == 200 else None
-    check(status == 200 and COOKIE, "signed in as admin through /api/dev-login")
+    check(status == 200 and COOKIE, "signed in as admin through /api/session (Google JWT)")
     check(request("GET", "/api/games", headers={"Cookie": ""})[0] == 401, "signed out, /api/games is refused (401)")
     return bool(COOKIE)
 
@@ -411,10 +422,11 @@ def main():
         os.environ[f"{name}_DIR"] = str(temporary_dir / name.lower())
     for key in ("OPENROUTER_API_KEY", "DEEPGRAM_API_KEY"):
         os.environ.pop(key, None)
-    os.environ.update({"ARENA_DEV_AUTH": "1", "ARENA_ADMIN_EMAILS": "admin@dev.local",
-                       "ARENA_SESSION_SECRET": "check-secret-0123456789abcdef", "ARENA_WEB_DATA_DIR": str(temporary_dir / "web_data")})
     for key in ("ARENA_PUBLIC_ORIGIN", "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_JWT_SECRET"):
         os.environ.pop(key, None)
+    os.environ.update({"ARENA_DEV_AUTH": "1", "ARENA_ADMIN_EMAILS": CHECK_ADMIN_EMAIL,
+                       "SUPABASE_JWT_SECRET": CHECK_JWT_SECRET,
+                       "ARENA_SESSION_SECRET": "check-secret-0123456789abcdef", "ARENA_WEB_DATA_DIR": str(temporary_dir / "web_data")})
     os.environ["OPENROUTER_BASE_URL"] = "http://127.0.0.1:9"  # nothing listens: no call can leave
     index = seed_mafia(Path(os.environ["LLMAFIA_GAMES_DIR"]))
     PORT = free_port()

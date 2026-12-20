@@ -5,6 +5,7 @@ import threading
 import time
 from contextlib import ExitStack
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -26,6 +27,23 @@ def login(client, name, consent=True):
     token = client.cookies.get("arena_session")
     client.cookies.clear()
     return {"Cookie": f"arena_session={token}"}
+
+
+def login_admin(client, consent=True):
+    """A Cookie header for the configured Google admin (consented unless told not); jar stays empty."""
+    s = client.app.state.settings
+    token = jwt.encode(
+        {"sub": "u-admin", "email": next(iter(s.admin_emails)), "aud": "authenticated",
+         "exp": int(time.time()) + 3600, "user_metadata": {"full_name": "admin"},
+         "app_metadata": {"provider": "google"}},
+        s.supabase_jwt_secret, algorithm="HS256",
+    )
+    assert client.post("/api/session", json={"access_token": token}, headers=H).status_code == 200
+    if consent:
+        assert client.post("/api/consent", json={}, headers=H).status_code == 200
+    cookie = client.cookies.get("arena_session")
+    client.cookies.clear()
+    return {"Cookie": f"arena_session={cookie}"}
 
 
 def api(client, who, method, path, body=None):
