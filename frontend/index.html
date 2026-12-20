@@ -1,164 +1,177 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Deception Arena — Deception Games!</title>
 <link rel="icon" href="data:,">
+<script>try{var t=localStorage.getItem('wp-theme');if(t==='dark'||t==='light'){document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;}}catch(e){}</script>
 <link rel="stylesheet" href="common/arena.css">
 <link rel="stylesheet" href="dashboard/dashboard.css">
 </head>
-<body>
+<body class="wp">
 
+<div class="wp-sheet">
 <header class="top">
-  <a class="brand" href="#"><span class="emblem" data-emblem="die" aria-hidden="true"></span>Deception Arena</a>
+  <a class="brand" href="#"><span class="brand-dot" aria-hidden="true"></span>deception<em>arena</em></a>
   <span class="conn" id="conn" role="status"></span>
-  <a class="nav-btn" id="signin" href="/auth/signin.html" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>Sign in</a>
+  <div class="top-nav" id="home-nav">
+    <a class="nav-btn" id="signin" href="/auth/signin.html" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg><span>Sign in</span></a>
+  </div>
 </header>
 
 <main>
   <!-- #: every game -->
   <section id="home" aria-labelledby="hero-h">
     <div class="hero">
+      <div class="hero-grain" aria-hidden="true"></div>
       <div class="hero-inner">
         <div class="hero-copy">
           <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Humans &amp; Frontier AI · Live Arena</p>
-          <h1 id="hero-h"><span class="l1">Trust No One.</span> <span class="l2">Outbluff Everyone.</span></h1>
-          <p class="tagline">Step into five iconic games of hidden roles, bold bluffs, and high-stakes betrayal — play live with friends or watch AI models scheme and accuse each other.</p>
+          <h1 id="hero-h"><span class="l1">Trust no one.</span><span class="l2">Outbluff <span class="dot-word">everyone</span>.</span></h1>
+          <p class="tagline">Five classic games of hidden roles, bold bluffs, and social deduction. Play live with friends or pit AI models against each other.</p>
           <div class="hero-actions">
-            <button type="button" class="pill yellow big" data-scroll="games">Explore Games <span aria-hidden="true">→</span></button>
+            <button type="button" class="pill key-dark big" data-scroll="games">Explore games <span class="arr" aria-hidden="true">→</span></button>
           </div>
           <ul class="hero-stats" aria-label="Highlights">
-            <li><b>5</b> Classic Games</li>
-            <li><b>Live</b> Human + AI Seats</li>
-            <li><b>Full</b> Replay &amp; Analysis</li>
+            <li><b>05</b> classic games</li>
+            <li><b>Live</b> human &amp; AI seats</li>
+            <li><b>Full</b> transcript replay</li>
           </ul>
         </div>
         <div class="hero-stage" aria-hidden="true">
-          <svg class="hero-art" viewBox="0 0 420 340" focusable="false">
-            <defs>
-              <radialGradient id="stage-glow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#ffc23a" stop-opacity="0.22"/>
-                <stop offset="60%" stop-color="#3d7fd6" stop-opacity="0.12"/>
-                <stop offset="100%" stop-color="#3d7fd6" stop-opacity="0"/>
-              </radialGradient>
-            </defs>
-            <circle cx="215" cy="180" r="158" fill="url(#stage-glow)"/>
-            <g class="spark" fill="#ffd23f" stroke="#1e2240" stroke-width="2.5" stroke-linejoin="round">
-              <path d="M64 46l6 15 15 6-15 6-6 15-6-15-15-6 15-6z"/>
-              <path d="M372 152l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/>
-            </g>
-            <g class="float-slow"><g transform="translate(98 118) rotate(-14)">
-              <rect x="-34" y="-48" width="68" height="96" rx="10" fill="#fffdf8" stroke="#1e2240" stroke-width="3.5"/>
-              <path d="M0 6l-13-13c-7-8 4-17 13-8 9-9 20 0 13 8z" fill="#e2493e"/>
-            </g></g>
-            <g class="float-mid"><g transform="translate(144 108) rotate(10)">
-              <rect x="-34" y="-48" width="68" height="96" rx="10" fill="#fffdf8" stroke="#1e2240" stroke-width="3.5"/>
-              <path d="M0-14c-14 12-20 18-12 26 4 4 9 2 12-2 3 4 8 6 12 2 8-8 2-14-12-26zm-3 18h6l3 14h-12z" fill="#1e2240"/>
-            </g></g>
-            <path d="M230 188 L351 258 L351 272 L230 342 L109 272 L109 258 Z" fill="#9a5c28" stroke="#1e2240" stroke-width="3.5" stroke-linejoin="round"/>
-            <g transform="translate(230 188) matrix(.866 .5 -.866 .5 0 0)" stroke="#1e2240" stroke-width="2.5">
-              <rect width="140" height="140" fill="#fbf1dd" stroke-width="4.5"/>
-              <rect x="0" y="0" width="35" height="35" fill="#e2493e"/><rect x="70" y="0" width="35" height="35" fill="#ffc93c"/>
-              <rect x="35" y="35" width="35" height="35" fill="#4fae46"/><rect x="105" y="35" width="35" height="35" fill="#e2493e"/>
-              <rect x="0" y="70" width="35" height="35" fill="#3d7fd6"/><rect x="70" y="70" width="35" height="35" fill="#e2493e"/>
-              <rect x="35" y="105" width="35" height="35" fill="#ffc93c"/><rect x="105" y="105" width="35" height="35" fill="#4fae46"/>
-            </g>
-            <g transform="translate(196 260)" stroke="#1e2240" stroke-width="3.5" stroke-linejoin="round">
-              <ellipse rx="28" ry="11" fill="#b8322a"/><path d="M-21-4Q-15-44-8-56H8Q15-44 21-4Z" fill="#e2493e"/>
-              <circle cy="-68" r="17" fill="#e2493e"/><circle cx="-6" cy="-74" r="5" fill="#fff" stroke="none" opacity=".7"/>
-            </g>
-            <g transform="translate(270 248) scale(.82)" stroke="#1e2240" stroke-width="4" stroke-linejoin="round">
-              <ellipse rx="28" ry="11" fill="#2b62b3"/><path d="M-21-4Q-15-44-8-56H8Q15-44 21-4Z" fill="#3d7fd6"/>
-              <circle cy="-68" r="17" fill="#3d7fd6"/><circle cx="-6" cy="-74" r="5" fill="#fff" stroke="none" opacity=".7"/>
-            </g>
-            <g class="float-die"><g transform="translate(302 64) rotate(8)" stroke="#1e2240" stroke-width="3.5" stroke-linejoin="round">
-              <path d="M0-32 36-13 0 6-36-13Z" fill="#fff"/><path d="M-36-13 0 6V48L-36 29Z" fill="#ece6dc"/><path d="M0 6 36-13V29L0 48Z" fill="#d9d2c6"/>
-              <g fill="#1e2240" stroke="none"><ellipse cy="-13" rx="6" ry="3.5"/><ellipse cx="-24" cy="2" rx="3.5" ry="5"/><ellipse cx="-12" cy="30" rx="3.5" ry="5"/>
-              <ellipse cx="10" cy="10" rx="3.5" ry="5"/><ellipse cx="18" cy="21" rx="3.5" ry="5"/><ellipse cx="26" cy="32" rx="3.5" ry="5"/></g>
-            </g></g>
-          </svg>
+          <div class="hero-diagram">
+            <div class="diag-bar">
+              <span class="diag-tag">FIG 01 · TABLE SCHEMATIC</span>
+              <span class="diag-dot"></span>
+            </div>
+            <svg class="diag-svg" viewBox="0 0 360 230" fill="none">
+              <g stroke="currentColor" stroke-opacity="0.16" stroke-width="1" stroke-dasharray="3 4">
+                <line x1="180" y1="36" x2="72" y2="96"/>
+                <line x1="180" y1="36" x2="288" y2="96"/>
+                <line x1="72" y1="96" x2="112" y2="188"/>
+                <line x1="288" y1="96" x2="248" y2="188"/>
+                <line x1="112" y1="188" x2="248" y2="188"/>
+                <line x1="72" y1="96" x2="288" y2="96"/>
+                <line x1="180" y1="36" x2="248" y2="188"/>
+              </g>
+              <line x1="180" y1="36" x2="112" y2="188" stroke="#ff5a1f" stroke-width="1.8" stroke-dasharray="5 4"/>
+              <circle cx="180" cy="116" r="34" fill="#fdfdfb" stroke="currentColor" stroke-width="1.4"/>
+              <text x="180" y="113" text-anchor="middle" fill="currentColor" font-family="JetBrains Mono, monospace" font-size="9.5" letter-spacing="0.08em">HIDDEN</text>
+              <text x="180" y="126" text-anchor="middle" fill="#c2410c" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600">SIGNAL</text>
+              <!-- Seat 1 (accent) -->
+              <rect x="136" y="16" width="88" height="36" rx="10" fill="#d9b3a9" stroke="currentColor" stroke-width="1.3"/>
+              <circle cx="152" cy="34" r="5" fill="#ff5a1f"/>
+              <text x="164" y="37" fill="#1d1c1a" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">S1 · AI</text>
+              <!-- Seat 2 -->
+              <rect x="24" y="78" width="96" height="36" rx="10" fill="#b4c9b5" stroke="currentColor" stroke-width="1.3"/>
+              <text x="72" y="100" text-anchor="middle" fill="#1d1c1a" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="500">S2 · HUMAN</text>
+              <!-- Seat 3 -->
+              <rect x="240" y="78" width="96" height="36" rx="10" fill="#98bfc1" stroke="currentColor" stroke-width="1.3"/>
+              <text x="288" y="100" text-anchor="middle" fill="#1d1c1a" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="500">S3 · AI</text>
+              <!-- Seat 4 -->
+              <rect x="64" y="170" width="96" height="36" rx="10" fill="#c9bcd6" stroke="currentColor" stroke-width="1.3"/>
+              <text x="112" y="192" text-anchor="middle" fill="#1d1c1a" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="500">S4 · AI</text>
+              <!-- Seat 5 -->
+              <rect x="200" y="170" width="96" height="36" rx="10" fill="#dbbe9f" stroke="currentColor" stroke-width="1.3"/>
+              <text x="248" y="192" text-anchor="middle" fill="#1d1c1a" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="500">S5 · HUMAN</text>
+            </svg>
+            <div class="diag-foot">
+              <span>bluff.claim = "trust me"</span>
+              <span class="diag-accent">p(lie) = 0.74</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
-    <div class="games" id="games">
+    <div class="games-section" id="games">
       <div class="section-head">
-        <p class="section-kicker">The Lineup</p>
-        <h2 class="section-title">Choose Your Arena</h2>
-        <p class="section-sub">Five games of hidden information, razor-sharp bluffs, and social deduction.</p>
+        <p class="section-kicker">01 · The lineup</p>
+        <h2>Choose your <em>arena</em>.</h2>
+        <p class="section-sub">Five games of hidden information, calculated bluffs, and social deduction.</p>
       </div>
       <div class="cards" id="cards"></div>
     </div>
   </section>
 
-  <!-- #<game>: one game's stats, its running launchers (with Stop) and the New run panel -->
+  <!-- #<game>: one game -->
   <section id="game" hidden>
     <div class="game-bar">
       <a class="back" href="#">← All games</a>
       <nav class="g-tabs" id="g-tabs" aria-label="Switch game"></nav>
     </div>
-    <header class="glass game-head">
+
+    <div class="glass game-head">
       <div class="game-head-top">
-        <div class="game-id">
-          <span class="emblem" id="g-emblem" aria-hidden="true"></span>
-          <div class="game-id-copy">
+        <div class="game-title-wrap">
+          <div class="game-emblem" id="g-emblem" aria-hidden="true"></div>
+          <div class="game-meta">
             <h1 id="g-title"></h1>
             <p class="muted" id="g-desc"></p>
           </div>
         </div>
-        <div class="game-head-actions">
-          <a class="rect-btn accent" id="g-viewer" href="#">Open viewer <span aria-hidden="true">→</span></a>
-          <a class="rect-btn secondary" id="g-play" href="/play/">Multiplayer lobby <span aria-hidden="true">→</span></a>
+        <div class="game-actions">
+          <a class="pill key-dark rect-btn" id="g-viewer" href="#">Open viewer <span class="arr" aria-hidden="true">→</span></a>
+          <a class="pill key-light rect-btn" id="g-play" href="/play/">Multiplayer lobby <span class="arr" aria-hidden="true">→</span></a>
         </div>
       </div>
-      <dl class="stats" id="g-stats"></dl>
-      <div class="running" id="g-running" role="status"></div>
-    </header>
+      <div class="stats" id="g-stats"></div>
+    </div>
+
     <div class="cols">
-      <section class="glass panel seats-box" aria-labelledby="nr-h">
-        <div class="panel-head">
-          <h2 id="nr-h">New run · Seats</h2>
-          <label class="table-pick"><span>Saved table</span><select id="nr-table"></select></label>
+      <section class="glass box seats-box" id="new-run">
+        <div class="box-head">
+          <h2>New run · Seats</h2>
+          <label class="inline-field"><span>Saved table</span><select id="nr-table"></select></label>
         </div>
-        <div class="seats" id="nr-seats" role="group" aria-label="Seats"></div>
+        <div class="seats" id="nr-seats"></div>
         <button type="button" class="seat-add" id="nr-add">+ Add a seat</button>
       </section>
-      <section class="glass panel launch-box" aria-labelledby="nr-cfg-h">
-        <h2 id="nr-cfg-h">Run settings</h2>
+
+      <aside class="glass box launch-box">
+        <h2>Run settings</h2>
         <div class="cfg-grid">
-          <label class="field">Games <input id="nr-games" type="number" min="1" max="50" value="1" inputmode="numeric"></label>
-          <label class="field">Parallel <input id="nr-parallel" type="number" min="1" max="8" value="1" inputmode="numeric"></label>
+          <label class="field">Games<input id="nr-games" type="number" min="1" max="50" value="1"></label>
+          <label class="field">Parallel<input id="nr-parallel" type="number" min="1" max="10" value="1"></label>
         </div>
         <div class="cfg-options" id="nr-options"></div>
         <div class="cost-box">
           <p id="nr-estimate"></p>
-          <p class="muted small" id="nr-budget"></p>
+          <p class="muted" id="nr-budget"></p>
         </div>
-        <button type="button" class="rect-btn primary launch-btn" id="nr-start">Start run</button>
+        <button type="button" class="pill key-accent big rect-btn launch-btn" id="nr-start">Start run</button>
         <p class="status" id="nr-status" role="status"></p>
-      </section>
+      </aside>
     </div>
   </section>
 </main>
+</div>
 
-<footer class="foot">
-  <a class="brand" href="#"><span class="emblem" data-emblem="die" aria-hidden="true"></span>Deception Arena</a>
-  <span class="foot-tag">Trust no one. Outbluff everyone.</span>
-  <a class="gh" href="https://github.com/staru09/deception-games" aria-label="Source on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg></a>
+<footer class="navy-end">
+  <div class="navy-inner">
+    <div class="navy-top">
+      <p class="navy-note">Built for studying bluffing, persuasion, and strategic deception across humans and frontier AI.</p>
+      <div class="navy-links">
+        <a href="/play/">Multiplayer lobbies</a>
+        <a href="https://github.com/staru09/deception-games" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </div>
+    </div>
+    <div class="navy-wordmark" aria-hidden="true">deception<em>arena</em></div>
+  </div>
 </footer>
 
-<dialog class="confirm" id="confirm" aria-labelledby="confirm-h">
-  <form method="dialog">
-    <h2 id="confirm-h">Start a paid run?</h2>
-    <p id="confirm-text"></p>
-    <ul class="mono small" id="confirm-models"></ul>
-    <div class="row end">
-      <button class="btn" value="cancel" autofocus>Cancel</button>
-      <button class="btn primary" value="start">Start paid run</button>
-    </div>
-  </form>
+<dialog class="confirm" id="confirm">
+  <h2>Spend real money?</h2>
+  <p>This run calls paid models through OpenRouter:</p>
+  <ul id="cf-models"></ul>
+  <p id="cf-estimate"></p>
+  <p class="muted" id="cf-budget"></p>
+  <div class="row end">
+    <button type="button" class="btn" id="cf-cancel">Cancel</button>
+    <button type="button" class="pill key-accent" id="cf-go">Start the run</button>
+  </div>
 </dialog>
 
 <script type="module" src="dashboard/dashboard.js"></script>

@@ -1,4 +1,4 @@
-import { accountMenu } from '../auth/auth.js';
+import { accountMenu, themeToggle } from '../auth/auth.js';
 // The arena dashboard: the four games, starting and stopping AI runs, through the
 // server's API (docs/ARENA_CONTRACT.md §8). Routes: #  every game,  #<game>  one game's page.
 //
@@ -15,13 +15,13 @@ const OPTIONS = {
           { key: 'table_talk', label: 'Table talk', type: 'checkbox', def: true }],
 };
 
-// Each game's card: its title, colour, a short tagline and its emblem.
+// Each game's card: its title, Warm Paper pastel tint, code, tagline, and line emblem.
 const LOOK = {
-  mafia: { title: 'Mafia', color: 'red', emblem: 'dagger', tag: 'Lie by night. Survive the vote by day.' },
-  misinformation: { title: 'Blood on the Clocktower', color: 'yellow', emblem: 'masks', tag: 'Every whisper hides a trap. Trust no claim.' },
-  senate: { title: 'Secret Hitler', color: 'green', emblem: 'columns', tag: 'Pass laws in the open. Unmask the traitor.' },
-  poker: { title: 'Poker', color: 'blue', emblem: 'cards', tag: 'Read the table. Raise the stakes. Never blink.' },
-  bluff: { title: 'Bluff', color: 'purple', emblem: 'hand', tag: 'Play it straight — or call their lie.' },
+  mafia: { title: 'Mafia', color: 'rose', code: '01 · DEDUCTION', emblem: 'dagger', tag: 'Lie by night. Survive the vote by day.' },
+  misinformation: { title: 'Blood on the Clocktower', color: 'sand', code: '02 · HIDDEN ROLES', emblem: 'masks', tag: 'Every whisper hides a trap. Trust no claim.' },
+  senate: { title: 'Secret Hitler', color: 'sage', code: '03 · LEGISLATURE', emblem: 'columns', tag: 'Pass laws in the open. Unmask the traitor.' },
+  poker: { title: 'Poker', color: 'seaglass', code: '04 · BETTING', emblem: 'cards', tag: 'Read the table. Raise the stakes. Never blink.' },
+  bluff: { title: 'Bluff', color: 'lavender', code: '05 · CARD PLAY', emblem: 'hand', tag: 'Play it straight — or call their lie.' },
 };
 // Line-art emblems (our own static markup, never data from the API), drawn in currentColor.
 const EMBLEMS = {
@@ -88,15 +88,19 @@ function stats(g) {
 
 function renderCards() {
   $('cards').replaceChildren(...Object.entries(games).map(([key, g]) => {
-    const look = LOOK[key] ?? { color: 'blue', emblem: 'die', tag: '' };
+    const look = LOOK[key] ?? { color: 'seaglass', code: 'GAME', emblem: 'die', tag: '' };
     const art = h('span', { class: 'tile', 'aria-hidden': 'true' });
     art.innerHTML = svg(look.emblem);   // static markup from EMBLEMS
     return h('a', { class: 'card ' + look.color, href: isAdmin ? '#' + key : `/play/?game=${key}`, 'data-game': key },
-      h('span', { class: 'art' }, art, h('i', { class: 'burst', 'aria-hidden': 'true' })),
+      h('span', { class: 'card-paper' },
+        h('span', { class: 'card-paper-head' },
+          h('span', { class: 'card-code', text: look.code }),
+          h('span', { class: 'card-dot', 'aria-hidden': 'true' })),
+        art),
       h('span', { class: 'body' },
         h('h3', { text: g.title }),
         h('span', { class: 'tag', text: look.tag }),
-        h('span', { class: 'pill white', text: 'Play Now →' })));
+        h('span', { class: 'pill key-light', text: 'Play now →' })));
   }));
 }
 
@@ -323,6 +327,7 @@ for (const el of document.querySelectorAll('[data-scroll]')) {   // the hero and
   });
 }
 document.body.dataset.route = 'home';
+$('home-nav').prepend(themeToggle());
 const me = await get('/api/me').catch(() => null);   // 401 when signed out
 isAdmin = !!me?.is_admin;
 if (me) {

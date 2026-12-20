@@ -41,10 +41,49 @@ export async function signOut() {
 }
 
 const DIE = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 56 19 32 32 8 19Z"/><path d="M8 19v26l24 13V32"/><path d="M56 19v26L32 58"/></svg>';
-const USER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>';
-const CHEV = '<svg class="nav-chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7.5 10 12l4.5-4.5"/></svg>';
+const USER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>';
+const CHEV = '<svg class="nav-chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7.5 10 12l4.5-4.5"/></svg>';
+const SUN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+const MOON_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
-// One single account button with a dropdown (My tables, Admin if admin, Sign out).
+const THEME_KEY = 'wp-theme';
+
+export function getTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {}
+  return 'light';
+}
+
+export function applyTheme(theme) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.theme = next;
+    document.documentElement.style.colorScheme = next;
+  }
+  try { localStorage.setItem(THEME_KEY, next); } catch {}
+  return next;
+}
+
+if (typeof document !== 'undefined') applyTheme(getTheme());
+
+export function themeToggle() {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'theme-btn';
+  const sync = () => {
+    const dark = getTheme() === 'dark';
+    btn.innerHTML = dark ? SUN_ICON : MOON_ICON;
+    btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    btn.title = dark ? 'Switch to Warm Paper (light)' : 'Switch to Warm Ink (dark)';
+  };
+  sync();
+  btn.onclick = () => { applyTheme(getTheme() === 'dark' ? 'light' : 'dark'); sync(); };
+  return btn;
+}
+
+// One single account button with a dropdown (Admin if admin, Sign out).
 export function accountMenu(user) {
   const wrap = document.createElement('div');
   wrap.className = 'user-menu';
@@ -107,12 +146,13 @@ export function accountMenu(user) {
   return wrap;
 }
 
-// The top bar: brand on the left, the account menu (or a sign-in button) on the right. `user` comes from me().
+// The top bar: brand on the left, theme toggle + account menu (or sign-in) on the right. `user` comes from me().
 export function topbar(el, user) {
   el.className = 'top';
-  el.innerHTML = `<a class="brand" href="/"><span class="emblem">${DIE}</span>Deception Arena</a>`;
+  el.innerHTML = `<a class="brand" href="/"><span class="brand-dot" aria-hidden="true"></span>deception<em>arena</em></a>`;
   const nav = document.createElement('div');
   nav.className = 'top-nav';
+  nav.append(themeToggle());
   if (user) {
     nav.append(accountMenu(user));
   } else if (location.pathname.startsWith('/auth/signin')) {
