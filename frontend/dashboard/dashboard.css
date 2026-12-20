@@ -641,10 +641,10 @@ html[data-theme="dark"] .diag-svg circle[fill="#fdfdfb"] { fill: #242320; }
   color: var(--ink-2);
 }
 
-/* 6-track balanced grid: 3 on row 1, 2 wider on row 2 */
-.cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px; }
+/* Equal-sized cards: 3 across on row 1, 2 identical-sized cards centered on row 2 */
+.cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; }
 .card {
-  grid-column: span 2;
+  flex: 0 0 calc((100% - 48px) / 3);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -656,7 +656,6 @@ html[data-theme="dark"] .diag-svg circle[fill="#fdfdfb"] { fill: #242320; }
   box-shadow: var(--shadow-subject);
   transition: transform 200ms var(--ease), box-shadow 200ms var(--ease);
 }
-.card:nth-child(4), .card:nth-child(5) { grid-column: span 3; }
 .card:hover { transform: translateY(-4px); }
 .card:active { transform: translateY(0); }
 
@@ -738,16 +737,14 @@ html[data-theme="dark"] .diag-svg circle[fill="#fdfdfb"] { fill: #242320; }
 @media (max-width: 960px) {
   .hero-inner { grid-template-columns: 1fr; gap: 32px; }
   .hero-diagram { max-width: 480px; }
-  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .card, .card:nth-child(4), .card:nth-child(5) { grid-column: span 1; }
-  .card:nth-child(5) { grid-column: 1 / -1; }
+  .card { flex: 0 0 calc((100% - 24px) / 2); }
 }
 @media (max-width: 620px) {
   .top { padding: 14px 18px; }
   .hero { padding: 36px 18px 48px; }
   .games-section { padding: 48px 18px 60px; }
-  .cards { grid-template-columns: 1fr; gap: 18px; }
-  .card, .card:nth-child(5) { grid-column: span 1; }
+  .cards { gap: 18px; }
+  .card { flex: 0 0 100%; }
 }
 
 /* ---------- navy blueprint footer ---------- */
