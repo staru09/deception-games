@@ -72,6 +72,30 @@ async function post(url, body) {
   return data;
 }
 
+// Playing is by invitation: a visitor joins the waitlist here; a signed-in account that was not let
+// in yet (Google sign-in put it on the list) is told so.
+const WAITING = "You're on the waitlist. We'll email you when your seat is ready.";
+function waitlist(user) {
+  const form = $('waitlist');
+  if (user?.access) return;
+  form.hidden = false;
+  if (user) {
+    form.replaceChildren(h('p', { class: 'wl-note', text: WAITING }));
+    return;
+  }
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const status = $('wl-status');
+    try {
+      await post('/api/waitlist', { email: $('wl-email').value });
+      form.replaceChildren(h('p', { class: 'wl-note', text: WAITING }));
+    } catch (err) {
+      status.textContent = err.message;
+      status.className = 'status bad';
+    }
+  };
+}
+
 const when = (s) => (s ? new Date(s * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '—');
 const money = (x) => (x == null ? '?' : `$${x.toFixed(2)}`);
 const stat = (label, value, cls) => h('div', {}, h('dt', { text: label }), h('dd', { class: cls, text: String(value) }));
@@ -335,6 +359,7 @@ if (me) {
 } else {
   $('signin').hidden = false;
 }
+waitlist(me);
 if (isAdmin) models = await get('/api/models').catch(() => []);
 else games = Object.fromEntries(Object.entries(LOOK).map(([key, look]) => [key, { title: look.title }]));
 await refresh();

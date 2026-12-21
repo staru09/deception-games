@@ -34,6 +34,11 @@
           <div class="hero-actions">
             <button type="button" class="pill key-dark big" data-scroll="games">Explore games <span class="arr" aria-hidden="true">→</span></button>
           </div>
+          <form class="waitlist" id="waitlist" hidden>
+            <input id="wl-email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" aria-label="Your email">
+            <button type="submit" class="pill key-accent">Join the waitlist</button>
+            <p class="status" id="wl-status" role="status"></p>
+          </form>
           <ul class="hero-stats" aria-label="Highlights">
             <li><b>05</b> classic games</li>
             <li><b>Live</b> human &amp; AI seats</li>

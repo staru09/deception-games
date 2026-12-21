@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from .profiles import Profiles
+from .profiles import Profiles, Waitlist, has_access
 from .settings import Settings
 
 COOKIE = "arena_session"
@@ -105,7 +105,8 @@ def post_guard(request: Request) -> None:
 
 def _me(user: User, settings: Settings) -> dict:
     row = Profiles(settings).get(user.id) or {}
-    return {"id": user.id, "name": user.name, "is_admin": user.is_admin, "consented": bool(row.get("consented_at"))}
+    return {"id": user.id, "name": user.name, "is_admin": user.is_admin, "consented": bool(row.get("consented_at")),
+            "access": has_access(user, settings)}  # false: on the waitlist, may watch but not play
 
 
 def _https(request: Request, settings: Settings) -> bool:
@@ -140,6 +141,8 @@ def session(body: dict, request: Request, response: Response):  # plain def: the
         user = User(claims["sub"], email, name, may_be_admin(email, google, s), google)
     except (PermissionError, KeyError, TypeError, ValueError, AttributeError):
         raise HTTPException(401, "bad token")
+    if not has_access(user, s):  # signing in is asking to play: onto the waitlist
+        Waitlist(s).join(email)
     return _sign_in(user, s, request, response)
 
 

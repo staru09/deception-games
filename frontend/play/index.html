@@ -19,11 +19,25 @@
     <p class="muted" id="subtitle"></p>
   </div>
   <nav class="chips" id="games" aria-label="Games"></nav>
-  <section class="glass card-in">
+  <section class="glass card-in" id="waiting" hidden>
+    <h2>You're on the waitlist</h2>
+    <p class="muted">Thanks for signing up. Playing is by invitation for now: we'll email you when your seat is ready. Meanwhile, have a look around the home page.</p>
+  </section>
+  <section class="glass card-in" id="tables">
     <div class="between"><h2>Your tables</h2><button type="button" class="pill red rect" id="new">New room</button></div>
     <div class="rooms" id="rooms"></div>
     <p class="muted" id="empty" hidden>No open tables yet. Start one, then share the invite link.</p>
     <p class="status" id="status" role="status"></p>
+  </section>
+  <section class="glass card-in" id="key-box">
+    <h2>Your OpenRouter key</h2>
+    <p class="muted">AI players other than <b>mock</b> run on your own <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">OpenRouter key</a>, with any model OpenRouter offers, billed to your account. The server keeps it in memory only, never on disk, so you paste it again after a server restart.</p>
+    <form class="key-form" id="key-form">
+      <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-v1-…" aria-label="OpenRouter key">
+      <button type="submit" class="pill green rect">Save key</button>
+      <button type="button" class="btn" id="key-forget" hidden>Remove</button>
+    </form>
+    <p class="status" id="key-status" role="status"></p>
   </section>
 </main>
 <script type="module" src="lobby.js"></script>

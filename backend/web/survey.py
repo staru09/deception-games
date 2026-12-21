@@ -10,7 +10,7 @@ import server
 from records import records
 
 from .auth import User, current_user, post_guard
-from .profiles import Profiles
+from .profiles import Profiles, has_access
 from .rooms import RoomError
 
 router = APIRouter()
@@ -19,7 +19,9 @@ _LOCK = threading.Lock()  # one answer per user per room: the check and the appe
 
 
 def consented(request: Request, user: User = Depends(current_user)) -> User:
-    """The consent gate of the routes that create, join or ready a room."""
+    """The gate of the routes that create, join or ready a room: let in from the waitlist, and consented."""
+    if not has_access(user, request.app.state.settings):
+        raise HTTPException(403, "you're on the waitlist: we'll email you when it's your turn")
     row = Profiles(request.app.state.settings).get(user.id) or {}
     if not row.get("consented_at"):
         raise HTTPException(403, "consent required")

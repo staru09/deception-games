@@ -19,6 +19,11 @@ class Settings:
     public_origin: str | None
     agent_pace: bool
     data_dir: Path
+    smtp_host: str | None = None  # invite emails; unset: invites are recorded but not sent
+    smtp_port: int = 587  # 465: SSL from the start, anything else: STARTTLS
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    mail_from: str | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -45,4 +50,9 @@ class Settings:
             public_origin=public_origin,
             agent_pace=env("ARENA_AGENT_PACE", "1") != "0",
             data_dir=data_dir,
+            smtp_host=env("ARENA_SMTP_HOST") or None,
+            smtp_port=int(env("ARENA_SMTP_PORT") or 587),
+            smtp_user=env("ARENA_SMTP_USER") or None,
+            smtp_password=env("ARENA_SMTP_PASSWORD") or None,
+            mail_from=env("ARENA_MAIL_FROM") or env("ARENA_SMTP_USER") or None,
         )

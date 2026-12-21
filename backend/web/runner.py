@@ -21,6 +21,7 @@ from arena.events import EventLog
 from arena.person import PersonSeat
 from game_constants import (DAYTIME_MINUTES_KEY, FALSE_DETECTIVE_ROLE, MAFIA_ROLE, MISINFORMATION_VARIANT,
                             NIGHTTIME_MINUTES_KEY, POLL_SECONDS, VARIANT_KEY, VILLAGER_ROLE, get_role_string)
+from llm_players.llm_constants import OPENROUTER_API_KEY_KEYWORD
 from llm_players.logger import Logger
 from mafia_person import Bridge
 from records import records
@@ -66,9 +67,10 @@ class Runner:
     def bridge(self, room_id, user) -> Bridge | None:
         return self.bridges.get(room_id, {}).get(self.viewer(room_id, user))
 
-    def start(self, room: Room) -> None:
+    def start(self, room: Room, api_key: str | None = None) -> None:
+        """api_key: the host's own OpenRouter key for every AI call of this game; None uses the server's."""
         if room.game in MAFIA:
-            return self._start_mafia(room)
+            return self._start_mafia(room, api_key)
         game, s = room.game, room.settings
         module = importlib.import_module(run.GAMES[game])
         table = {"players": [{"model": PERSON if seat.kind == PERSON else seat.model,
@@ -98,10 +100,10 @@ class Runner:
                     "turn": s["bluff_action_s"]}
         # every seat made here, the agents too: all of them stop with this game alone (hub.stop)
         seats = {p["name"]: PersonSeat(p["name"], hub.channel(p["name"]).ask, timeouts,
-                                       self._takeover(room, seat_of[p["name"]], p["name"], game_dir, hub.stop),
+                                       self._takeover(room, seat_of[p["name"]], p["name"], game_dir, hub.stop, api_key),
                                        Logger(p["name"], game_dir))
                  if seat_of[p["name"]].kind == PERSON else
-                 Agent(p["name"], p["llm_config"], game_dir, pace=config["pace"], stop=hub.stop)
+                 Agent(p["name"], p["llm_config"], game_dir, pace=config["pace"], stop=hub.stop, api_key=api_key)
                  for p in config["players"]}
         record = event_sink(record_id)
 
@@ -147,16 +149,16 @@ class Runner:
     def _record_takeover(self, room, seat):  # admin-only record: the seat is an agent from here on
         records().upsert("seats", {"room_id": room.id, "seat_no": seat.seat_no, "taken_over": True}, "room_id,seat_no")
 
-    def _takeover(self, room, seat, name, game_dir, stop):
+    def _takeover(self, room, seat, name, game_dir, stop, api_key):
         def takeover():
             self._record_takeover(room, seat)
             return Agent(name, llm_config_for({"model": room.settings["default_model"]}, {}), game_dir,
-                         pace=self.settings.agent_pace, stop=stop)
+                         pace=self.settings.agent_pace, stop=stop, api_key=api_key)
         return takeover
 
     # ---- Mafia: a launcher subprocess, bridges for the people, and a thread that tails events.jsonl
 
-    def _start_mafia(self, room: Room) -> None:
+    def _start_mafia(self, room: Room, api_key: str | None = None) -> None:
         """Blocks until the launcher has made the game (well under a second): call it off the event loop."""
         s, root = room.settings, mixed_dir(room.game)
         (root / "rooms").mkdir(parents=True, exist_ok=True)
@@ -175,7 +177,7 @@ class Runner:
             # its own process group, which the takeover agents join: one killpg ends them all
             proc = subprocess.Popen([sys.executable, "-u", "run_autonomous.py", str(table_path), "--games", "1",
                                      f"--room={room.id}", f"--timeout-minutes={timeout}"],  # an id may start with "-"
-                                    cwd=run.BACKEND_DIR, env=self._mafia_env(root), stdout=log,
+                                    cwd=run.BACKEND_DIR, env=self._mafia_env(root, api_key), stdout=log,
                                     stderr=subprocess.STDOUT, process_group=0)
             self.launches[room.id] = proc
             end = time.monotonic() + LAUNCH_S
@@ -207,7 +209,7 @@ class Runner:
             for name, seat in seat_of.items():
                 if seat.kind == PERSON:
                     bridges[name] = Bridge(game_dir, name, hub.channel(name), {"vote": s["mafia_vote_s"]},
-                                           s["default_model"], self._spawn_agent(room, seat, root, game_dir))
+                                           s["default_model"], self._spawn_agent(room, seat, root, game_dir, api_key))
                     bridges[name].start()
         except Exception:
             for bridge in bridges.values():
@@ -221,16 +223,17 @@ class Runner:
         self.names[room.id] = {seat.user_id: name for name, seat in seat_of.items() if seat.kind == PERSON}
 
     @staticmethod
-    def _mafia_env(root):
-        return {**os.environ, "LLMAFIA_GAMES_DIR": str(root), "PYTHONUTF8": "1"}
+    def _mafia_env(root, api_key=None):  # the key reaches the game's processes in their environment, never a file
+        return {**os.environ, "LLMAFIA_GAMES_DIR": str(root), "PYTHONUTF8": "1",
+                **({OPENROUTER_API_KEY_KEYWORD: api_key} if api_key else {})}
 
-    def _spawn_agent(self, room, seat, root, game_dir):
+    def _spawn_agent(self, room, seat, root, game_dir, api_key):
         def spawn(name):  # like run_autonomous.play() starts a player
             self._record_takeover(room, seat)
             with open(game_dir / f"console_{name}.txt", "a") as console:
                 self.agents.setdefault(room.id, []).append(subprocess.Popen(  # in the launcher's group
                     [sys.executable, "-u", "llm_interface.py", game_dir.name, name], cwd=run.BACKEND_DIR,
-                    env=self._mafia_env(root), stdout=console, stderr=subprocess.STDOUT,
+                    env=self._mafia_env(root, api_key), stdout=console, stderr=subprocess.STDOUT,
                     process_group=self.launches[room.id].pid))
         return spawn
 

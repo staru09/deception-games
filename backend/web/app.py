@@ -12,11 +12,13 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from .admin_api import router as admin_router
 from .auth import router as auth_router
+from .keys import router as keys_router
 from .rooms import RoomError, Rooms
 from .rooms_api import router as rooms_router
 from .runner import Runner
 from .settings import Settings
 from .survey import router as survey_router
+from .waitlist import router as waitlist_router
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 LOOPBACK_NAMES = {"127.0.0.1", "localhost", "::1"}
@@ -94,6 +96,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_router)
     app.include_router(rooms_router)
     app.include_router(survey_router)
+    app.include_router(keys_router)
+    app.include_router(waitlist_router)
 
     @app.get("/{path:path}")
     async def site(path: str, request: Request):

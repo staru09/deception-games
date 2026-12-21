@@ -34,12 +34,14 @@ def play(tmp_path, ask_person):
 
 
 def answer(kind, payload, timeout):
+    """Calls every other time it may, else plays one card (so the person always gets to play)."""
     o = payload
-    if o["can_call"]:
+    answer.turns = getattr(answer, "turns", 0) + 1
+    if o["can_call"] and answer.turns % 2:
         return {"action": "call"}
-    if o["rank"] is None:
-        return {"action": "play", "cards": [o["hand"][0]], "rank": o["hand"][0][0], "say": "hi"}
-    return {"action": "pass"}
+    if o["can_play"]:
+        return {"action": "play", "cards": [o["hand"][0]], "rank": o["rank"] or o["hand"][0][0], "say": "hi"}
+    return {"action": "call"} if o["can_call"] else {"action": "pass"}
 
 
 def test_person_vs_mock(tmp_path):

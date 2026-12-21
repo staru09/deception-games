@@ -26,11 +26,11 @@ THINK_BLOCK_PATTERN = r"<think>(.*?)</think>"
 
 class OpenRouterLLM:
 
-    def __init__(self, logger, should_stop=lambda: False, **llm_config):
+    def __init__(self, logger, should_stop=lambda: False, api_key=None, **llm_config):
         self.logger = logger
         self.should_stop = should_stop  # the arena's Stop: no further attempts, no backoff wait
         self.model_name = llm_config[MODEL_NAME_KEY]
-        self.api_key = os.environ.get(OPENROUTER_API_KEY_KEYWORD)
+        self.api_key = api_key or os.environ.get(OPENROUTER_API_KEY_KEYWORD)  # api_key: a room host's own key
         if not self.api_key:
             raise RuntimeError(f"{OPENROUTER_API_KEY_KEYWORD} is not set")
         self.reasoning = llm_config.get(REASONING_KEY)

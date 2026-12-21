@@ -18,7 +18,7 @@ RANGES = {"poker_action_s": (10, 600), "bluff_action_s": (10, 600), "senate_choi
           "mafia_vote_s": (10, 600), "day_minutes": (1, 15), "night_minutes": (1, 15),
           "hands": (1, 200), "discussion_rounds": (0, 3)}
 EXPIRE_AFTER = 30 * 60
-MAX_OPEN, MAX_PER_DAY = 3, 20
+MAX_OPEN, MAX_PER_DAY = 1, 20
 
 
 class RoomError(Exception):
@@ -111,7 +111,7 @@ class Rooms:
     def _can_create(self, user: User) -> str | None:
         mine = [r for r in self.rooms.values() if r.host_id == user.id]
         if sum(r.status in ("lobby", "running") for r in mine) >= MAX_OPEN:
-            return f"you can have at most {MAX_OPEN} rooms open"
+            return "you already have a room open: finish or cancel it first"
         if sum(r.created_at > self.clock() - 24 * 3600 for r in mine) >= MAX_PER_DAY:
             return f"you can create at most {MAX_PER_DAY} rooms a day"
         return None
@@ -131,13 +131,14 @@ class Rooms:
             return room
 
     # ---- editing
-    def set_seats(self, room_id: str, user: User, seats: list[dict]) -> Room:
+    def set_seats(self, room_id: str, user: User, seats: list[dict], model_ok=None) -> Room:
+        """model_ok: which models the host may seat (with their own key, any); by default models.json's."""
         with self.lock:
             room = self._host_lobby(room_id, user)
             lo, hi = LIMITS[room.game]
             if not isinstance(seats, list) or not lo <= len(seats) <= hi:
                 raise RoomError(400, f"{room.game} needs {lo}-{hi} seats" if lo != hi else f"{room.game} needs {lo} seats")
-            known, new = _models(), []
+            new, model_ok = [], model_ok or _models().__contains__
             for i, s in enumerate(seats):
                 if not isinstance(s, dict) or not all(isinstance(s.get(k), (str, type(None))) for k in ("kind", "model", "role")):
                     raise RoomError(400, "a seat is an object of text fields")
@@ -150,7 +151,7 @@ class Rooms:
                     if role not in roles_for(room.game, len(seats)):
                         raise RoomError(400, f"bad role {role!r}")
                 model = s.get("model") or room.settings["default_model"] if kind == "agent" else None
-                if model is not None and model not in known:
+                if model is not None and not model_ok(model):
                     raise RoomError(400, f"unknown model {model!r}")
                 new.append(Seat(i, kind, model, role=role))
             fixed = [s.role for s in new if s.role]
@@ -167,7 +168,7 @@ class Rooms:
             room.seats = new
             return room
 
-    def set_settings(self, room_id: str, user: User, changes: dict) -> Room:
+    def set_settings(self, room_id: str, user: User, changes: dict, model_ok=None) -> Room:
         with self.lock:
             room = self._host_lobby(room_id, user)
             if not isinstance(changes, dict):
@@ -177,7 +178,7 @@ class Rooms:
                 if key not in DEFAULT_SETTINGS:
                     raise RoomError(400, f"unknown setting {key!r}")
                 if key == "default_model":
-                    if val not in _models():
+                    if not (model_ok(val) if model_ok else val in _models()):
                         raise RoomError(400, f"unknown model {val!r}")
                 else:
                     lo, hi = RANGES[key]

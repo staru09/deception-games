@@ -45,6 +45,13 @@ async function page() {
   const user = await me();
   const here = location.pathname + location.search;
   if (!user) { location.replace('/auth/signin.html?next=' + encodeURIComponent(here)); return; }
+  if (!user.access) {   // on the waitlist: nothing to play yet
+    if (!$('waiting')) { location.replace('/play/'); return; }
+    topbar($('top'), user);
+    for (const id of ['games', 'tables', 'key-box']) $(id).hidden = true;
+    $('waiting').hidden = false;
+    return;
+  }
   if (!user.consented) { location.replace('/play/consent.html?next=' + encodeURIComponent(here)); return; }
   topbar($('top'), user);
   await (document.body.dataset.page === 'room' ? roomPage(user) : listPage());
@@ -74,6 +81,27 @@ async function listPage() {
     h('span', {}, `${r.seats_total} seats`),
     h('span', { class: 'go' }, r.status === 'running' ? 'Rejoin →' : 'Open →'))));
   $('empty').hidden = rooms.length > 0;
+  keyPanel();
+}
+
+// The host's own OpenRouter key: checked by the server with OpenRouter, shown back only as its last 4 characters.
+async function keyPanel() {
+  const status = (text, bad) => { $('key-status').textContent = text || ''; $('key-status').className = 'status' + (bad ? ' bad' : ''); };
+  const show = (k) => {
+    $('key-forget').hidden = !k.set;
+    $('key').placeholder = k.set ? `Saved key ${k.hint} · paste a new one to replace it` : 'sk-or-v1-…';
+    const credit = k.remaining != null ? ` · $${Number(k.remaining).toFixed(2)} credit left` : k.limit === null && k.usage != null ? ` · $${Number(k.usage).toFixed(2)} used, no limit` : '';
+    status(k.set ? `Your AI players run on your key ${k.hint}${credit}.` : 'No key saved: only mock AI players for now.');
+  };
+  show(await api('/api/key').catch(() => ({ set: false })));
+  $('key-form').onsubmit = async (e) => {
+    e.preventDefault();
+    try { status('Checking the key with OpenRouter…'); show(await api('/api/key', { method: 'POST', body: { key: $('key').value.trim() } })); $('key').value = ''; }
+    catch (err) { status(err.message, true); }
+  };
+  $('key-forget').onclick = async () => {
+    try { show(await api('/api/key', { method: 'POST', body: { key: '' } })); } catch (err) { status(err.message, true); }
+  };
 }
 
 const roomHref = (r) => r.status === 'running' ? `/${r.game}/?room=${r.id}` : `/play/room.html?id=${r.id}`;
@@ -84,7 +112,16 @@ async function roomPage(user) {
   const id = new URLSearchParams(location.search).get('id');
   let shown = '', models = [];
   models = await api('/api/models').catch(() => []);
-  const send = guarded(async (path, method, body) => render(await api(`/api/rooms/${id}${path}`, { method, body })));
+  // with their own key a host may seat any OpenRouter model: a text box that suggests them all
+  const ownKey = (await api('/api/key').catch(() => ({}))).set;
+  if (ownKey) {
+    const ids = await api('/api/key/models').catch(() => []);
+    document.body.append(h('datalist', { id: 'or-models' }, [...new Set([...models.map((m) => m.id), ...ids])].map((id) => h('option', { value: id }))));
+  }
+  const send = guarded(async (path, method, body) => {
+    try { render(await api(`/api/rooms/${id}${path}`, { method, body })); }
+    catch (e) { const view = shown && JSON.parse(shown); shown = ''; if (view) render(view); throw e; }   // undo what the form shows
+  });
 
   function render(view) {
     if (view.status === 'running' && view.you) { location.href = roomHref(view); return; }   // a player: to the table
@@ -142,6 +179,10 @@ async function roomPage(user) {
   const addSeat = (view) => send('/seats', 'PUT', { seats: [...plain(view.seats), { kind: 'agent', model: view.settings.default_model }] });
 
   function modelSelect(value, onchange) {
+    if (ownKey) {
+      return h('input', { class: 'model-input', 'aria-label': 'Model', list: 'or-models', value, spellcheck: 'false', autocomplete: 'off',
+        placeholder: 'provider/model', onchange: (e) => { if (e.target.value.trim()) onchange(e.target.value.trim()); } });
+    }
     const opts = models.some((m) => m.id === value) ? models : [...models, { id: value, label: value }];
     return h('select', { 'aria-label': 'Model', onchange: (e) => onchange(e.target.value) },
       opts.map((m) => h('option', { value: m.id, selected: m.id === value }, m.label || m.id)));

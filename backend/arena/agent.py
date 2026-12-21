@@ -27,7 +27,7 @@ class Agent:
 
     is_person = False
 
-    def __init__(self, name, llm_config, game_dir, pace=False, stop=None):
+    def __init__(self, name, llm_config, game_dir, pace=False, stop=None, api_key=None):
         self.name = name
         self.stop = stop or threading.Event()  # this game's own stop (a room's); never set when not given
         self.pace = pace and os.environ.get("ARENA_AGENT_PACE") != "0"
@@ -35,7 +35,7 @@ class Agent:
         # 0 by default so selfchecks run instantly; a table can slow mocks down to watch them live
         self.mock_latency = llm_config.get(MOCK_LATENCY_KEY, 0)
         self.logger = Logger(name, game_dir)  # <Name>_log.txt and <Name>_reasoning.jsonl, as in Mafia
-        self.llm = None if self.is_mock else OpenRouterLLM(self.logger, self._is_stopped, **llm_config)
+        self.llm = None if self.is_mock else OpenRouterLLM(self.logger, self._is_stopped, api_key, **llm_config)
 
     @property
     def is_mock(self):

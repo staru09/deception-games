@@ -8,6 +8,9 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
 from starlette.websockets import WebSocketDisconnect
 
+from llm_players.llm_constants import MOCK_MODEL_NAME
+
+from . import keys
 from .auth import COOKIE, User, current_user, own_origin, post_guard, read_session, require_admin
 from .profiles import Profiles
 from .rooms import RoomError, view
@@ -35,6 +38,11 @@ def _view(request, room, user):
         return view(room, user)
 
 
+async def _model_ok(user):
+    """Any OpenRouter model for a user with their own key; models.json's (None) for everyone else."""
+    return keys.any_model(await asyncio.to_thread(keys.openrouter_models)) if keys.get(user.id) else None
+
+
 @router.get("/api/rooms")
 async def list_rooms(request: Request, user: User = Depends(current_user)):
     rooms = request.app.state.rooms
@@ -55,13 +63,15 @@ async def get(room_id: str, request: Request, user: User = Depends(current_user)
 
 @router.put("/api/rooms/{room_id}/seats", dependencies=guard)
 async def seats(room_id: str, request: Request, user: User = Depends(current_user)):
-    room = request.app.state.rooms.set_seats(room_id, user, (await _body(request)).get("seats"))
+    body = await _body(request)
+    room = request.app.state.rooms.set_seats(room_id, user, body.get("seats"), await _model_ok(user))
     return _view(request, room, user)
 
 
 @router.put("/api/rooms/{room_id}/settings", dependencies=guard)
 async def settings(room_id: str, request: Request, user: User = Depends(current_user)):
-    room = request.app.state.rooms.set_settings(room_id, user, await _body(request))
+    body = await _body(request)
+    room = request.app.state.rooms.set_settings(room_id, user, body, await _model_ok(user))
     return _view(request, room, user)
 
 
@@ -92,18 +102,30 @@ async def start(room_id: str, request: Request, user: User = Depends(current_use
     rooms, runner = request.app.state.rooms, request.app.state.runner
     if rooms.get(room_id).game not in PLAYABLE:
         raise RoomError(409, "this game can't be played with people yet")
-    room = rooms.start(room_id, user)
+    key = keys.get(user.id)  # the host's own: it pays for this room's AI seats
+    with rooms.lock:
+        if not key and not user.is_admin and paid_models(rooms._host_lobby(room_id, user)):
+            raise RoomError(402, "AI models need your own OpenRouter key: add it on the Play page, "
+                                 "or make every AI seat a mock player")
+        room = rooms.start(room_id, user)
     try:  # synchronous on the loop: no socket sees the room running before its hub exists
         if room.game in MAFIA:  # waits for its launcher: off the loop (sockets show the lobby meanwhile)
-            await asyncio.to_thread(runner.start, room)
+            await asyncio.to_thread(runner.start, room, key)
         else:
-            runner.start(room)
+            runner.start(room, key)
     except Exception:
         rooms.finish(room.id, "cancelled")
         raise
     if room.status == "cancelled":  # an admin stopped it while its Mafia launcher started
         await asyncio.to_thread(runner.cancel, room.id)
     return _view(request, room, user)
+
+
+def paid_models(room) -> set[str]:
+    """The models a room would call: its AI seats', and the default's (it fills empty seats and takes over
+    from people who time out)."""
+    models = {s.model or room.settings["default_model"] for s in room.seats if s.kind == "agent"}
+    return (models | {room.settings["default_model"]}) - {MOCK_MODEL_NAME}
 
 
 @router.post("/api/rooms/{room_id}/cancel", dependencies=guard)

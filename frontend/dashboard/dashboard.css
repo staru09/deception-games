@@ -548,6 +548,13 @@ main { display: grid; gap: 0; padding-bottom: 0; }
   color: var(--ink-2);
 }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 6px; }
+.waitlist { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; max-width: 520px; }
+.waitlist input { flex: 1 1 220px; min-width: 0; height: 44px; padding: 0 14px; border: 1px solid var(--rule-2);
+  border-radius: 12px; background: var(--sheet); color: var(--ink); font: 500 15px var(--sans); }
+.waitlist input:focus { outline: none; border-color: var(--orange); box-shadow: 0 0 0 3px var(--selection); }
+.waitlist .status { flex-basis: 100%; margin: 0; }
+.waitlist .status:empty { display: none; }
+.wl-note { margin: 0; padding: 12px 16px; border: 1px solid var(--rule-2); border-radius: 12px; background: var(--card); color: var(--ink); font: 500 15px var(--sans); }
 .hero-stats {
   display: flex;
   flex-wrap: wrap;

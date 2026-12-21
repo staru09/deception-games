@@ -333,7 +333,9 @@ environment and never reaches a page.
 Rooms are mixed human/AI games. They live in the server's memory (a restart loses lobbies); their
 games run in daemon threads of the server process. Every route needs a session (401 otherwise);
 POST and PUT also need `post_guard`. Errors are `{"error": ...}` with the rule's status (400 bad
-input, 403 not allowed, 404 no such room or invite, 409 wrong state, 429 too many rooms).
+input, 402 paid AI models without the host's own key, 403 not allowed, 404 no such room or invite,
+409 wrong state, 429 too many rooms). A non-admin may have one room open (lobby or running) at a time,
+and create at most 20 a day.
 
 | route | body | returns |
 |---|---|---|
@@ -355,6 +357,12 @@ input, 403 not allowed, 404 no such room or invite, 409 wrong state, 429 too man
 | `GET /api/admin/rooms` | | `[admin view]`: every room (admins only, 403 otherwise) |
 | `POST /api/admin/rooms/{id}/cancel` | | `admin view` (admins only): cancels a lobby, or stops a running game (below) |
 | `GET /api/admin/users` | | `[{id, email, name, is_admin, consented_at}]`: every account seen (admins only) |
+| `POST /api/waitlist` | `{"email"}` | `{"ok": true}` for any valid email (no session needed; 5 an hour per visitor address, 429 after) |
+| `GET /api/admin/waitlist` | | `[{email, joined_at, invited_at}]` (admins only) |
+| `POST /api/admin/waitlist/invite` | `{"emails": [..1-50]}` | `[{email, sent, error?}]` (admins only): lets each in, then emails it over SMTP |
+| `GET /api/key` | | `{"set", "hint"}`: whether you saved an OpenRouter key, and its last 4 characters |
+| `POST /api/key` | `{"key"}` | `{"set", "hint", "limit", "usage", "remaining"}`: checked with OpenRouter, then kept (10 checks an hour); `{"key": ""}` forgets it |
+| `GET /api/key/models` | | every model id OpenRouter lists (cached an hour) |
 
 `view`: admins, and the host while the room is in the lobby, get `{id, game, status, invite, seats:
 [{seat_no, kind, model, user_id, user_name, ready, role (admins only)}], settings, created_at, you:
@@ -363,6 +371,22 @@ input, 403 not allowed, 404 no such room or invite, 409 wrong state, 429 too man
 `lobby`, `running`, `finished` or `cancelled` (also a lobby left 30 minutes, or a game that
 aborted). A background task expires lobbies every 60 s. `admin view`: the admin's `view` plus
 `started_at` and `ended_at` (unix seconds or null).
+
+**Waitlist** (`web/waitlist.py`, `web/profiles.py`). Playing is by invitation. Visitors join the
+waitlist from the home page; a Google sign-in that was not let in joins it too. `<data_dir>/waitlist.json`
+(by lowercase email; Supabase `waitlist`) records `joined_at` and `invited_at`. Admins, dev accounts and Google
+sign-ins of invited emails have access (`/api/me` shows `access`); everyone else gets 403 from `POST /api/rooms`,
+`POST /api/join` and `POST /api/rooms/{id}/ready`, and the Play page shows the waitlist. Invite emails
+go over SMTP (`ARENA_SMTP_HOST`, `ARENA_SMTP_PORT` 587 STARTTLS or 465 SSL, `ARENA_SMTP_USER`,
+`ARENA_SMTP_PASSWORD`, `ARENA_MAIL_FROM`); without a host the invite still lets the email in.
+
+**Own OpenRouter keys** (`web/keys.py`). A key is held in the server's memory only (a restart forgets
+it): never on disk, in Supabase, in a game's files or in a response (only its last 4 characters). The
+server's own `OPENROUTER_API_KEY` plays only admins' rooms. A non-admin host starts a room whose AI seats
+or `default_model` (it fills empty seats and takes over from people who time out) are not all `mock`
+only with their own key (402 otherwise), and with it may seat any model OpenRouter lists. The host's key
+pays for every AI call of the room: in-process agents and takeovers get it directly, a Mafia room's
+launcher, players and moderator get it as `OPENROUTER_API_KEY` in their environment.
 
 **Consent and survey** (`web/survey.py`). `POST /api/rooms`, `POST /api/join` and
 `POST /api/rooms/{id}/ready` answer 403 `{"error": "consent required"}` until the account has

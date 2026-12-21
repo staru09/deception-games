@@ -171,7 +171,7 @@ def test_room_expires_after_30_minutes():
 def test_rate_limits():
     t = [0.0]
     rooms = Rooms(clock=lambda: t[0])
-    made = [rooms.create("senate", HOST) for _ in range(3)]
+    made = [rooms.create("senate", HOST)]  # one open room per player
     assert rooms.can_create(HOST) and code(lambda: rooms.create("senate", HOST)) == 429
     rooms.cancel(made[0].id, HOST)
     assert rooms.can_create(HOST) is None
@@ -244,6 +244,7 @@ def test_all_agent_seats_allowed(game):
     assert all(s.user_id is None for s in r.seats)
     assert view(r, HOST)["you"] is None and len(view(r, HOST)["seats"]) == n
     assert rooms.start(r.id, HOST).status == "running"
+    rooms.finish(r.id, "finished")  # one open room per player
     # host can still cancel an all-AI lobby via leave
     r2 = rooms.create(game, HOST)
     rooms.set_seats(r2.id, HOST, [{"kind": "agent"}] * n)
