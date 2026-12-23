@@ -700,6 +700,36 @@ html[data-theme="dark"] .diag-svg circle[fill="#fdfdfb"] { fill: #242320; }
 }
 .card-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
 
+/* Hover preview: the clip fills the art panel; the chip stays on top of it */
+.card-paper { position: relative; overflow: hidden; }
+.preview-chip {
+  position: relative;
+  z-index: 2;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(29, 28, 26, 0.18);
+  background: #fff;
+  color: #1d1c1a;
+  font: 500 11px/1 var(--mono);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 160ms var(--ease), color 160ms var(--ease);
+}
+.preview-chip:hover, .previewing .preview-chip { background: #1d1c1a; color: #fcfbf8; }
+.preview-chip:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.preview-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #fcfbf8;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--ease);
+}
+.previewing .preview-video { opacity: 1; }
+
 .tile {
   display: grid;
   place-items: center;

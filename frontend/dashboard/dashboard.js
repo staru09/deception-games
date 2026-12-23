@@ -115,17 +115,56 @@ function renderCards() {
     const look = LOOK[key] ?? { color: 'seaglass', code: 'GAME', emblem: 'die', tag: '' };
     const art = h('span', { class: 'tile', 'aria-hidden': 'true' });
     art.innerHTML = svg(look.emblem);   // static markup from EMBLEMS
+    const paper = h('span', { class: 'card-paper' },
+      h('span', { class: 'card-paper-head' },
+        h('span', { class: 'card-code', text: look.code }),
+        h('span', { class: 'card-dot', 'aria-hidden': 'true' })),
+      art);
+    if (LOOK[key]) addPreview(paper, key, g.title);
     return h('a', { class: 'card ' + look.color, href: isAdmin ? '#' + key : `/play/?game=${key}`, 'data-game': key },
-      h('span', { class: 'card-paper' },
-        h('span', { class: 'card-paper-head' },
-          h('span', { class: 'card-code', text: look.code }),
-          h('span', { class: 'card-dot', 'aria-hidden': 'true' })),
-        art),
+      paper,
       h('span', { class: 'body' },
         h('h3', { text: g.title }),
         h('span', { class: 'tag', text: look.tag }),
         h('span', { class: 'pill key-light', text: 'Play now →' })));
   }));
+}
+
+// A short clip of a recorded game (frontend/previews/<game>.mp4, made by scripts/record_previews.py) that
+// plays in the card's art panel while the mouse is on the chip, or on a tap where there's no hover.
+// Nothing downloads until someone asks.
+function addPreview(paper, key, title) {
+  const chip = h('span', { class: 'preview-chip', role: 'button', tabindex: '0', 'aria-pressed': 'false',
+    'aria-label': `Preview ${title}`, text: '▶ Preview' });
+  paper.querySelector('.card-dot').replaceWith(chip);
+  let video = null;
+  const on = () => paper.classList.contains('previewing');
+  const show = (yes) => {
+    if (yes && !video) {
+      video = h('video', { class: 'preview-video', src: `/previews/${key}.mp4`, muted: true, loop: true, playsinline: true,
+        preload: 'auto', 'aria-hidden': 'true' });
+      video.muted = true;   // the attribute alone doesn't count for autoplay everywhere
+      paper.append(video);
+    }
+    if (!video) return;
+    paper.classList.toggle('previewing', yes);
+    chip.setAttribute('aria-pressed', String(yes));
+    if (yes) video.play().catch(() => {}); else video.pause();
+  };
+  const hover = matchMedia('(hover: hover)');
+  chip.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') show(true); });
+  paper.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') show(false); });   // plays on while over the clip
+  chip.addEventListener('blur', () => show(false));
+  chip.addEventListener('click', (e) => {   // the chip sits inside the card's link: it previews, it doesn't open
+    e.preventDefault();
+    e.stopPropagation();
+    if (!hover.matches) show(!on());   // a tap, where there's no hover
+  });
+  chip.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    show(!on());
+  });
 }
 
 // ---------- one game ----------
