@@ -198,13 +198,11 @@ def main():
     if args.base_url:
         play(args, args.base_url.rstrip("/"), runs)
         return
-    games = runs / "_games" / datetime.now().strftime("%Y%m%d-%H%M%S")
+    runs.mkdir(exist_ok=True)
+    games = Path(tempfile.mkdtemp(prefix="_games-", dir=runs))  # one per launcher: tables can run side by side
     with local_server(games) as base:
         run_dir = play(args, base, runs)
-    if games.exists():  # the room's own game record (the replay), next to the transcripts
-        games.rename(run_dir / "games")
-        if not any((runs / "_games").iterdir()):
-            (runs / "_games").rmdir()
+    games.rename(run_dir / "games")  # the room's own game record (the replay), next to the transcripts
 
 
 if __name__ == "__main__":
