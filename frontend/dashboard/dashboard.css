@@ -730,6 +730,36 @@ html[data-theme="dark"] .diag-svg circle[fill="#fdfdfb"] { fill: #242320; }
 }
 .previewing .preview-video { opacity: 1; }
 
+/* Full-screen preview (click the chip); Minimise, Esc or the backdrop closes it */
+.preview-full {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  background: transparent;
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+.preview-full[open] { display: flex; }
+.preview-full::backdrop { background: rgba(20, 19, 17, 0.96); }
+.preview-full-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #fcfbf8; font: 500 13px/1 var(--mono); }
+.preview-min {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(252, 251, 248, 0.4);
+  background: #fcfbf8;
+  color: #1d1c1a;
+  font: 500 12px/1 var(--mono);
+  cursor: pointer;
+}
+.preview-min:hover { background: var(--orange); }
+.preview-min:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.preview-full video { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+
 .tile {
   display: grid;
   place-items: center;

@@ -131,7 +131,7 @@ function renderCards() {
 }
 
 // A short clip of a recorded game (frontend/previews/<game>.mp4, made by scripts/record_previews.py) that
-// plays in the card's art panel while the mouse is on the chip, or on a tap where there's no hover.
+// plays in the card's art panel while the mouse is on the chip; a click, tap or Enter opens it full screen.
 // Nothing downloads until someone asks.
 function addPreview(paper, key, title) {
   const chip = h('span', { class: 'preview-chip', role: 'button', tabindex: '0', 'aria-pressed': 'false',
@@ -151,20 +151,41 @@ function addPreview(paper, key, title) {
     chip.setAttribute('aria-pressed', String(yes));
     if (yes) video.play().catch(() => {}); else video.pause();
   };
-  const hover = matchMedia('(hover: hover)');
   chip.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') show(true); });
   paper.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') show(false); });   // plays on while over the clip
   chip.addEventListener('blur', () => show(false));
+  const full = () => { show(false); openPreview(key, title); };
   chip.addEventListener('click', (e) => {   // the chip sits inside the card's link: it previews, it doesn't open
     e.preventDefault();
     e.stopPropagation();
-    if (!hover.matches) show(!on());   // a tap, where there's no hover
+    full();
   });
   chip.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
-    show(!on());
+    full();
   });
+}
+
+// The same clip, full screen, until Minimise, Esc or a click outside it. One <dialog> serves every card.
+let previewDialog = null;
+function openPreview(key, title) {
+  if (!previewDialog) {
+    const close = () => previewDialog.close();
+    previewDialog = h('dialog', { class: 'preview-full', 'aria-label': 'Game preview', onclick: (e) => { if (e.target === previewDialog) close(); } },
+      h('div', { class: 'preview-full-bar' },
+        h('span', { class: 'preview-full-title' }),
+        h('button', { class: 'preview-min', type: 'button', text: '— Minimise', onclick: close })),
+      h('video', { muted: true, loop: true, playsinline: true }));
+    previewDialog.addEventListener('close', () => previewDialog.querySelector('video').pause());
+    document.body.append(previewDialog);
+  }
+  const video = previewDialog.querySelector('video');
+  previewDialog.querySelector('.preview-full-title').textContent = `${title} · preview`;
+  video.muted = true;
+  if (!video.src.endsWith(`/previews/${key}.mp4`)) video.src = `/previews/${key}.mp4`;
+  previewDialog.showModal();
+  video.play().catch(() => {});
 }
 
 // ---------- one game ----------
