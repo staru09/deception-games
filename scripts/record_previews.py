@@ -3,11 +3,12 @@
     uv run --with playwright --with pyjwt python scripts/record_previews.py [--bluff-dir DIR] [--only mafia,poker]
 
 Starts a throwaway server on a spare port (loopback, no API key, its own empty web data dir), signs in as
-a made-up admin so the saved replays open, records each replay at 16x from a point in the middle, and
-trims that to a small silent MP4 with ffmpeg. Needs backend/.venv, ffmpeg and a chromium for Playwright.
+a made-up admin so the saved replays open, captures each replay at 16x from a point in the middle as
+sharp JPEG frames (Chrome's screencast, full viewport size), and encodes them into a silent MP4 with ffmpeg. Needs backend/.venv, ffmpeg and a chromium for Playwright.
 Re-run it when a game's screen changes; pick other games in CLIPS.
 """
 import argparse
+import base64
 import os
 import secrets
 import shutil
@@ -78,10 +79,9 @@ def loaded_total(page):
 
 
 def record(browser, base, cookie, game, gid, share, tmp):
-    ctx = browser.new_context(viewport=VIEW, record_video_dir=str(tmp), record_video_size=VIEW)
+    ctx = browser.new_context(viewport=VIEW)
     ctx.add_cookies([{"name": "arena_session", "value": cookie, "url": base}])
     page = ctx.new_page()
-    began = time.monotonic()
     page.goto(f"{base}/{game}/?game={gid}&at=end&speed=16&god=1&reveal=1", wait_until="networkidle")
     total = loaded_total(page)
     if not total:
@@ -102,15 +102,36 @@ def record(browser, base, cookie, game, gid, share, tmp):
     else:
         ctx.close()
         sys.exit(f"{game} {gid}: the replay would not play")
-    start = time.monotonic() - began
-    page.wait_for_timeout(SECONDS * 1000 + 300)
-    video = page.video
+    frames = []   # (seconds, jpeg bytes); Chrome sends a frame whenever the screen changes
+    cdp = ctx.new_cdp_session(page)
+
+    def on_frame(f):
+        frames.append((f["metadata"]["timestamp"], base64.b64decode(f["data"])))
+        cdp.send("Page.screencastFrameAck", {"sessionId": f["sessionId"]})
+    cdp.on("Page.screencastFrame", on_frame)
+    cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92, "everyNthFrame": 1,
+                                      "maxWidth": VIEW["width"], "maxHeight": VIEW["height"]})
+    page.wait_for_timeout(SECONDS * 1000 + 500)
+    cdp.send("Page.stopScreencast")
     ctx.close()
-    raw = Path(video.path())
+    if len(frames) < 2:
+        sys.exit(f"{game} {gid}: no frames captured")
+    # an ffmpeg concat list: each frame held until the next one came
+    shots = Path(tmp) / game
+    shots.mkdir(exist_ok=True)
+    t0, lines = frames[0][0], []
+    for i, (t, data) in enumerate(frames):
+        if t - t0 > SECONDS:
+            break
+        (shots / f"{i:05d}.jpg").write_bytes(data)
+        nxt = frames[i + 1][0] if i + 1 < len(frames) else t + 1 / 30
+        lines += [f"file '{i:05d}.jpg'", f"duration {min(nxt, t0 + SECONDS) - t:.4f}"]
+    lines.append(lines[-2])   # concat ignores the last duration unless the last file is listed again
+    (shots / "list.txt").write_text("\n".join(lines) + "\n")
     out = OUT / f"{game}.mp4"
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", f"{start:.2f}", "-i", str(raw), "-t", str(SECONDS),
-                    "-an", "-vf", "fps=24,scale=720:-2", "-c:v", "libx264", "-preset", "slow", "-crf", "30",
-                    "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)], check=True)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(shots / "list.txt"),
+                    "-an", "-vf", "fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-preset", "slow",
+                    "-crf", "23", "-tune", "animation", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)], check=True)
     print(f"{game}: {out.relative_to(ROOT)} {out.stat().st_size // 1024} KB")
 
 
