@@ -547,7 +547,6 @@ main { display: grid; gap: 0; padding-bottom: 0; }
   font: 400 18px/1.48 var(--sans);
   color: var(--ink-2);
 }
-.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 6px; }
 .waitlist { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; max-width: 520px; }
 .waitlist input { flex: 1 1 220px; min-width: 0; height: 44px; padding: 0 14px; border: 1px solid var(--rule-2);
   border-radius: 12px; background: var(--sheet); color: var(--ink); font: 500 15px var(--sans); }
@@ -748,12 +747,16 @@ html[data-theme="dark"] .diag-svg circle[fill="#fdfdfb"] { fill: #242320; }
 .preview-full::backdrop { background: rgba(20, 19, 17, 0.96); }
 .preview-full-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #fcfbf8; font: 500 13px/1 var(--mono); }
 .preview-min {
-  padding: 8px 14px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border-radius: 999px;
   border: 1px solid rgba(252, 251, 248, 0.4);
   background: #fcfbf8;
   color: #1d1c1a;
-  font: 500 12px/1 var(--mono);
+  font: 500 22px/1 var(--sans);
   cursor: pointer;
 }
 .preview-min:hover { background: var(--orange); }

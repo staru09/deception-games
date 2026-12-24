@@ -175,7 +175,7 @@ function openPreview(key, title) {
     previewDialog = h('dialog', { class: 'preview-full', 'aria-label': 'Game preview', onclick: (e) => { if (e.target === previewDialog) close(); } },
       h('div', { class: 'preview-full-bar' },
         h('span', { class: 'preview-full-title' }),
-        h('button', { class: 'preview-min', type: 'button', text: '— Minimise', onclick: close })),
+        h('button', { class: 'preview-min', type: 'button', 'aria-label': 'Minimise', title: 'Minimise', text: '−', onclick: close })),
       h('video', { muted: true, loop: true, playsinline: true }));
     previewDialog.addEventListener('close', () => previewDialog.querySelector('video').pause());
     document.body.append(previewDialog);
@@ -402,14 +402,6 @@ $('nr-start').addEventListener('click', start);
 addEventListener('hashchange', go);
 
 for (const el of document.querySelectorAll('[data-emblem]')) el.innerHTML = svg(el.dataset.emblem);
-for (const el of document.querySelectorAll('[data-scroll]')) {   // the hero and footer buttons
-  el.addEventListener('click', () => {
-    const scroll = () => $(el.dataset.scroll).scrollIntoView({ behavior: 'smooth' });
-    if (!route) return scroll();
-    addEventListener('hashchange', () => setTimeout(scroll), { once: true });   // after go() scrolled to the top
-    location.hash = '';   // from a game page: back home first
-  });
-}
 document.body.dataset.route = 'home';
 $('home-nav').prepend(themeToggle());
 const me = await get('/api/me').catch(() => null);   // 401 when signed out
