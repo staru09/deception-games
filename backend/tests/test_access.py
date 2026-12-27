@@ -1,4 +1,5 @@
 """The waitlist, the one-open-room cap, people's own OpenRouter keys and the rate caps."""
+import dataclasses
 import time
 
 import jwt
@@ -67,6 +68,15 @@ def test_uninvited_google_user_waits(client):
     assert api(client, zoe, "POST", "/api/join", {"invite": "x"}).status_code == 403
     admin = login_admin(client)
     assert [r["email"] for r in api(client, admin, "GET", "/api/admin/waitlist").json()] == ["zoe@example.com"]
+
+
+def test_waitlist_off_lets_every_google_user_in(client, monkeypatch):
+    monkeypatch.setattr(client.app.state, "settings", dataclasses.replace(client.app.state.settings, waitlist=False))
+    zoe = login_google(client, "zoe@example.com", "u-zoe")
+    assert api(client, zoe, "GET", "/api/me").json()["access"] is True
+    assert api(client, zoe, "POST", "/api/rooms", {"game": "mafia", "players": 4}).status_code == 200
+    admin = login_admin(client)
+    assert api(client, admin, "GET", "/api/admin/waitlist").json() == []  # signing in no longer queues anyone
 
 
 def test_invite_lets_in_and_mails(client, monkeypatch):

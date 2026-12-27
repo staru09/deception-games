@@ -24,6 +24,7 @@ class Settings:
     smtp_user: str | None = None
     smtp_password: str | None = None
     mail_from: str | None = None
+    waitlist: bool = True  # ARENA_WAITLIST=off: every Google sign-in may play, no invite needed
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -55,4 +56,5 @@ class Settings:
             smtp_user=env("ARENA_SMTP_USER") or None,
             smtp_password=env("ARENA_SMTP_PASSWORD") or None,
             mail_from=env("ARENA_MAIL_FROM") or env("ARENA_SMTP_USER") or None,
+            waitlist=env("ARENA_WAITLIST", "on").lower() != "off",
         )

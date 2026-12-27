@@ -110,4 +110,6 @@ def has_access(user, settings) -> bool:
     sign-in (like admins: Supabase's Email provider could hand out an address its owner never confirmed)."""
     if user.is_admin or user.id.startswith("dev-"):
         return True
-    return user.google is True and bool((Waitlist(settings).get(user.email) or {}).get("invited_at"))
+    if user.google is not True:
+        return False
+    return not settings.waitlist or bool((Waitlist(settings).get(user.email) or {}).get("invited_at"))
