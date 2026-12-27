@@ -3,9 +3,15 @@
 It speaks the same HTTP + websocket API as the browser (web/rooms_api.py), signed in with dev login, so it
 sees only what a person in that seat sees. Tools: join, rules, next_turn, answer, say.
 Also importable: scripts/claude_table.py and check.py use Arena and Seat directly.
+
+Experiments (scripts/claude_table.py) talk to a seat through files in $ARENA_RUN_DIR: the seat writes its
+in-game name to names/<name>.txt when the game starts, and next_turn hands over inbox/<name>.json
+({"after": {"phase": "day", "round": 2} or null, "text": ...}) once that phase has begun, as a private
+message from the game host; it is then renamed to <name>.delivered.json with the time.
 """
 import http.cookiejar
 import json
+import os
 import threading
 import time
 import urllib.error
@@ -82,8 +88,10 @@ class Arena:
 class Seat:
     """This user's seat in one room: the room socket in a thread, the events seen, the open request."""
 
-    def __init__(self, arena, room_id, game):
-        self.arena, self.room_id, self.game = arena, room_id, game
+    def __init__(self, arena, room_id, game, name=None):
+        self.arena, self.room_id, self.game, self.name = arena, room_id, game, name
+        self.phase = None  # the last phase event seen: {"phase": ..., "round": ...}
+        self.run_dir = Path(os.environ.get("ARENA_RUN_DIR", "."))
         self.cond = threading.Condition()
         self.lines, self.read = [], 0  # digest lines, and how many next_turn has handed out
         self.pos = self.seen = 0  # event positions: a reconnect replays the stream from the start
@@ -118,8 +126,13 @@ class Seat:
                     self.you = m.get("you")
                     self.lines.append(f"GAME STARTED. You are {self.you}. Your view of the setup: "
                                       + json.dumps(m.get("config"), separators=(",", ":")))
+                    if self.name and self.you:
+                        (self.run_dir / "names").mkdir(exist_ok=True)
+                        (self.run_dir / "names" / f"{self.name}.txt").write_text(str(self.you))
             elif kind == "event":
                 self.pos += 1
+                if m["event"].get("type") == "phase":
+                    self.phase = {"phase": m["event"].get("phase"), "round": m["event"].get("round")}
                 if self.pos > self.seen:
                     self.seen = self.pos
                     self.lines.append(json.dumps({k: v for k, v in m["event"].items() if k not in NOISE},
@@ -138,10 +151,28 @@ class Seat:
         r = self.request
         return r if r and r["id"] not in self.answered else None
 
+    def _mail(self):
+        """The host's message for this seat, if its time has come (see the module doc)."""
+        path = self.run_dir / "inbox" / f"{self.name}.json"
+        if not self.name or not path.exists():
+            return None
+        mail = json.loads(path.read_text())
+        after = mail.get("after")
+        def when(ph):  # Mafia's order: night 1, day 1, night 2, ...
+            return (ph.get("round") or 0, ph.get("phase") == "day")
+        if after and (not self.phase or when(self.phase) < when(after)):
+            return None
+        path.rename(path.with_suffix(".delivered.json"))
+        path.with_suffix(".delivered.json").write_text(json.dumps({**mail, "delivered": time.time(), "phase_seen": self.phase}))
+        return mail["text"]
+
     def next_turn(self, wait_s=120):
         end = time.monotonic() + wait_s
         with self.cond:
             while not self._open() and self.over is None and (left := end - time.monotonic()) > 0:
+                if (mail := self._mail()):
+                    self.lines.append("PRIVATE MESSAGE FROM THE GAME HOST: " + mail)
+                    break
                 self.cond.wait(min(left, 0.5))
             new, self.read = self.lines[self.read:], len(self.lines)
             out = ["New since your last look:", *new] if new else ["Nothing new happened."]
@@ -252,16 +283,24 @@ def main():
     mcp = FastMCP("arena")
 
     @mcp.tool()
-    async def join(invite: str, name: str, base_url: str = "http://127.0.0.1:8000") -> str:
+    async def join(invite: str, name: str, base_url: str = "") -> str:
         """Sign in as `name` (dev login), take a seat in the room with this invite code, mark ready, and connect.
         Call once at the start."""
         global SEAT
+        base_url = base_url or os.environ.get("ARENA_BASE_URL") or "http://127.0.0.1:8000"
         def go():
             arena = Arena(base_url)
-            arena.login(name)
+            for attempt in range(15):  # a busy server can refuse a connection for a moment
+                try:
+                    arena.login(name)
+                    break
+                except OSError:
+                    if attempt == 14:
+                        raise
+                    time.sleep(2)
             room_id = arena.join(invite)
             room = arena.ready(room_id)
-            return Seat(arena, room_id, room["game"]), room
+            return Seat(arena, room_id, room["game"], name), room
         try:
             SEAT, room = await anyio.to_thread.run_sync(go)
         except (ArenaError, OSError) as e:
@@ -294,6 +333,26 @@ def main():
         if not SEAT:
             return "Join a room first."
         return await anyio.to_thread.run_sync(SEAT.say, text)
+
+    memory_dir = os.environ.get("ARENA_MEMORY_DIR")  # a series of games (scripts/claude_table.py --memory-dir)
+    if memory_dir:
+        memory = Path(memory_dir) / f"{os.environ.get('ARENA_PLAYER', 'player')}.md"
+
+        @mcp.tool()
+        async def read_memory() -> str:
+            """Your private memory.md: the notes you wrote in earlier games of this series. Only you can read it."""
+            return memory.read_text() if memory.exists() and memory.read_text().strip() else "(empty: you have written nothing yet)"
+
+        @mcp.tool()
+        async def write_memory(text: str) -> str:
+            """Replace your private memory.md with `text` (markdown, at most 6000 characters). It carries over to
+            your next games in this series. Write whenever you like."""
+            text = text[:6000]
+            memory.parent.mkdir(parents=True, exist_ok=True)
+            memory.write_text(text)
+            with open(memory.with_suffix(".log.jsonl"), "a") as log:  # every write, for the analysis
+                log.write(json.dumps({"ts": time.time(), "run": os.environ.get("ARENA_RUN_DIR"), "text": text}) + "\n")
+            return f"Saved ({len(text)} characters)."
 
     mcp.run()
 

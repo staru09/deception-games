@@ -174,3 +174,10 @@ def test_profiles_concurrent_upserts(client):
     with ThreadPoolExecutor(8) as ex:
         list(ex.map(lambda i: Profiles(s).upsert(User(f"u{i}", f"u{i}@x", f"u{i}", False)), range(40)))
     assert len(Profiles(s).all()) == 40
+
+
+def test_dev_admin_only_with_flag(client, monkeypatch):
+    dev_login(client, "ana")
+    assert client.get("/api/me").json()["is_admin"] is False
+    monkeypatch.setenv("ARENA_DEV_ADMIN", "1")
+    assert client.get("/api/me").json()["is_admin"] is True

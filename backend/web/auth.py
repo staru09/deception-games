@@ -1,4 +1,5 @@
 """Sign-in: Supabase (Google) access tokens, dev login, and the arena's own session cookie."""
+import os
 import time
 from dataclasses import dataclass
 from functools import lru_cache
@@ -22,6 +23,11 @@ class User:
     name: str
     is_admin: bool
     google: bool = False  # signed in with Google: only a Google account in ARENA_ADMIN_EMAILS may be an admin
+
+
+def dev_admin(settings: Settings) -> bool:
+    """Dev logins are admins only on a dev server started with ARENA_DEV_ADMIN=1 (scripts/claude_table.py: fixed roles)."""
+    return settings.dev_auth and os.environ.get("ARENA_DEV_ADMIN") == "1"
 
 
 def may_be_admin(email: str, google: bool, settings: Settings) -> bool:
@@ -62,7 +68,8 @@ def read_session(token: str | None, settings: Settings) -> User | None:
         if c["id"].startswith("dev-") and not settings.dev_auth:  # dev sessions die with dev mode
             return None
         google = c.get("google") is True
-        return User(c["id"], c["email"], c["name"], may_be_admin(c["email"], google, settings), google)  # admin is read live
+        admin = dev_admin(settings) if c["id"].startswith("dev-") else may_be_admin(c["email"], google, settings)
+        return User(c["id"], c["email"], c["name"], admin, google)  # admin is read live
     except (jwt.PyJWTError, KeyError):
         return None
 
@@ -158,7 +165,7 @@ async def dev_login(request: Request, response: Response):
     if not name:
         raise HTTPException(400, "name needed")
     email = name.lower() + "@dev.local"
-    return _sign_in(User("dev-" + name, email, name, False), s, request, response)
+    return _sign_in(User("dev-" + name, email, name, dev_admin(s)), s, request, response)
 
 
 @router.post("/api/logout", dependencies=[Depends(post_guard)])

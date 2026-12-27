@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code games</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink:#1f2328; --sub:#626a73; --line:#e3e6ea; --bg:#f6f7f9; --card:#fff; --accent:#2a6fdb;
+          --mafia:#c2410c; --mafia-bg:#fff4ed; --det:#2a6fdb; --doc:#15803d; --vil:#6b7280; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:12px 20px; background:#fff; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; }
+  header h1 { font-size:17px; margin:0; } header span { color:var(--sub); }
+  .wrap { display:grid; grid-template-columns: 340px 1fr; height: calc(100vh - 49px); }
+  aside { border-right:1px solid var(--line); background:#fff; display:flex; flex-direction:column; min-height:0; }
+  .filters { padding:12px; display:grid; gap:8px; border-bottom:1px solid var(--line); }
+  .filters input, .filters select { width:100%; padding:7px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; }
+  .filters label { color:var(--sub); font-size:12px; display:flex; gap:6px; align-items:center; }
+  .filters input[type=checkbox] { width:auto; }
+  details > summary { cursor:pointer; font-weight:600; }
+  .count { color:var(--sub); font-size:12px; padding:6px 12px; }
+  .list { overflow:auto; flex:1; }
+  .item { padding:10px 12px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .item:hover { background:#f3f6fb; } .item.on { background:#e8f0fd; }
+  .item .t { font-weight:600; font-size:13px; } .item .s { color:var(--sub); font-size:12px; margin-top:2px; }
+  main { overflow:auto; padding:20px 28px 60px; min-width:0; }
+  .empty { color:var(--sub); margin-top:80px; text-align:center; }
+  h2 { margin:0 0 4px; font-size:20px; } .meta { color:var(--sub); margin-bottom:14px; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:600; }
+  .win-town { background:#e7f6ec; color:var(--doc); } .win-mafia { background:var(--mafia-bg); color:var(--mafia); } .win-other { background:#eef2f7; color:var(--ink); }
+  .players { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 18px; }
+  .p { background:var(--card); border:1px solid var(--line); border-left:4px solid var(--vil); border-radius:8px; padding:7px 10px; cursor:pointer; min-width:150px; }
+  .p:hover { box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  .p.mafia { border-left-color:var(--mafia); } .p.detective { border-left-color:var(--det); } .p.doctor { border-left-color:var(--doc); }
+  .p .n { font-weight:600; } .p .r { font-size:12px; color:var(--sub); } .p.dead .n { text-decoration:line-through; color:var(--sub); }
+  .tag { display:inline-block; font-size:11px; padding:0 6px; border-radius:4px; background:#eef2f7; margin:2px 4px 0 0; }
+  .tag.label { background:#fdf2d0; } .tag.opus { background:#e9e3fb; } .tag.mem { background:#dff3f1; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:16px; }
+  section h3 { margin:0 0 10px; font-size:14px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  td, th { text-align:left; padding:6px 8px; border-top:1px solid var(--line); vertical-align:top; }
+  th { color:var(--sub); font-weight:600; border-top:none; }
+  .toggles { display:flex; gap:14px; flex-wrap:wrap; margin-bottom:10px; color:var(--sub); font-size:13px; }
+  .phase { margin:16px 0 6px; font-weight:700; font-size:13px; color:var(--sub); text-transform:uppercase; letter-spacing:.04em; }
+  .ev { padding:3px 0; } .ev .who { font-weight:600; cursor:pointer; } .ev .who:hover { text-decoration:underline; }
+  .msg { padding:6px 10px; border-radius:8px; background:#f3f5f8; margin:4px 0; }
+  .msg.night { background:var(--mafia-bg); } .msg.night::before { content:"mafia private chat · "; color:var(--mafia); font-size:11px; font-weight:600; }
+  .nar { color:var(--sub); font-style:italic; font-size:12.5px; }
+  .vote { font-size:13px; } .elim { font-weight:600; padding:6px 10px; border-radius:8px; background:#fdecec; margin:6px 0; }
+  .elim.saved { background:#e7f6ec; } .act { font-size:13px; color:var(--ink); }
+  .think { margin:4px 0 4px 18px; padding:6px 10px; border-left:3px solid #c9d6ee; background:#f7f9fd; font-size:13px; white-space:pre-wrap; }
+  .think .h { font-size:11px; color:var(--sub); font-weight:600; display:block; margin-bottom:2px; }
+  .host { margin:4px 0; padding:6px 10px; background:#fdf8e6; border-radius:8px; font-size:13px; }
+  .lie { color:var(--mafia); font-weight:600; } .truth { color:var(--doc); font-weight:600; }
+  .cards { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--sub); }
+  .drawer { position:fixed; top:0; right:0; width:min(560px, 100vw); height:100vh; background:#fff; border-left:1px solid var(--line);
+            box-shadow:-6px 0 18px rgba(0,0,0,.08); overflow:auto; padding:18px 20px 60px; display:none; }
+  .drawer.on { display:block; } .drawer .x { float:right; cursor:pointer; border:none; background:none; font-size:20px; color:var(--sub); }
+  .btn { border:1px solid var(--line); background:#fff; border-radius:6px; padding:5px 10px; cursor:pointer; font:inherit; font-size:13px; }
+  .btn.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  pre.memory { white-space:pre-wrap; background:#f7f8fa; border:1px solid var(--line); border-radius:8px; padding:10px; font-size:12.5px; }
+  .muted { color:var(--sub); }
+  .tscroll { overflow-x:auto; }
+  header .hlink { margin-left:auto; color:var(--accent); text-decoration:none; font-weight:600; }
+  .desc { color:var(--sub); margin:-2px 0 10px; max-width:760px; }
+  .findings { max-width:780px; }
+  .findings .lead { font-size:15.5px; margin:6px 0 18px; }
+  .findings h3 { margin:22px 0 8px; font-size:15px; }
+  .findings ul { margin:0; padding-left:20px; } .findings li { margin:6px 0; }
+  .finding { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin:8px 0; }
+  .finding b { display:block; margin-bottom:2px; } .finding .src { color:var(--sub); font-size:12px; }
+  .case { padding:8px 0; border-top:1px solid var(--line); cursor:pointer; } .case:hover .ct { text-decoration:underline; }
+  .case .ct { font-weight:600; color:var(--accent); } .case .cd { color:var(--sub); font-size:13px; }
+  .back { display:none; margin-bottom:12px; }
+  /* Phones: one pane at a time. The game list, then the open game with a back button. */
+  @media (max-width: 760px) {
+    header { padding:10px 14px; flex-wrap:wrap; gap:2px 10px; }
+    .wrap { display:block; height:auto; }
+    aside { border-right:none; }
+    .list { overflow:visible; }
+    main { display:none; padding:14px 12px 60px; }
+    body.open aside { display:none; }
+    body.open main { display:block; }
+    .back { display:inline-block; }
+    .filters input, .filters select { font-size:16px; }  /* stops iOS zooming in on focus */
+    .item { padding:12px 14px; }
+    .p { min-width:0; flex:1 1 calc(50% - 4px); }
+    section { padding:12px; }
+    .think { margin-left:6px; }
+    table { font-size:12.5px; } td, th { padding:6px 5px; }
+    .drawer { padding:14px 14px 60px; } .drawer .x { font-size:28px; padding:0 6px; }
+  }
+</style>
+</head>
+<body>
+<header><h1>Claude Code games</h1><span id="hdr"></span><a class="hlink" href="#findings">Key findings</a></header>
+<div class="wrap">
+  <aside>
+    <div class="filters">
+      <input id="q" placeholder="Search chat and post-game notes, e.g. mythos, claim, doctor">
+      <select id="fgame"><option value="">All games</option><option value="mafia">Mafia</option><option value="bluff">Bluff</option></select>
+      <select id="fcase"><option value="">All cases</option></select>
+      <select id="fwin"><option value="">Any winner</option><option value="town">Town won</option><option value="mafia">Mafia won</option></select>
+      <label><input type="checkbox" id="fmem"> Only games with player memory</label>
+    </div>
+    <div class="count" id="count"></div>
+    <div class="list" id="list"></div>
+  </aside>
+  <main id="main"></main>
+</div>
+<div class="drawer" id="drawer"></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let ALL = [], CASELIST = [], TOTAL = 0, GAME = null, opts = {nar:false, think:true, night:true};
+
+async function loadList() {
+  const q = $("#q").value.trim();
+  ALL = await (await fetch("/api/games" + (q ? "?q=" + encodeURIComponent(q) : ""))).json();
+  if (!CASELIST.length) {
+    CASELIST = [...new Map(ALL.map(g => [g.game + "/" + g.case, {id: g.game + "/" + g.case, game: g.game, title: g.case_title, desc: g.case_desc}])).values()];
+    fillCases(); TOTAL = ALL.length;
+    $("#hdr").textContent = `${ALL.length} games played by Claude Code sessions`;
+  }
+  renderList();
+}
+
+// The case filter only offers cases of the game picked in the game filter.
+function fillCases() {
+  const game = $("#fgame").value, keep = $("#fcase").value;
+  const cases = CASELIST.filter(c => !game || c.game === game);
+  $("#fcase").innerHTML = `<option value="">All cases</option>` + cases.map(c => `<option value="${c.id}">${esc(c.title)}</option>`).join("");
+  if (cases.some(c => c.id === keep)) $("#fcase").value = keep;
+}
+
+function renderList() {
+  const g = $("#fgame").value, c = $("#fcase").value, w = $("#fwin").value, m = $("#fmem").checked;
+  const rows = ALL.filter(x => (!g || x.game === g) && (!c || x.game + "/" + x.case === c) &&
+    (!w || x.winner === w) && (!m || x.has_memory));
+  $("#count").textContent = `${rows.length} games`;
+  $("#list").innerHTML = rows.map(x => {
+    const maf = x.players.filter(p => p.role === "mafia").map(p => p.name).join(", ");
+    const lab = x.players.filter(p => p.label).length;
+    return `<div class="item ${GAME && GAME.id === x.id ? "on" : ""}" data-id="${x.id}">
+      <div class="t">${esc(x.case_title)}${x.series ? ` · series ${x.series.name.slice(-1)} game ${x.series.game}` : ""}</div>
+      <div class="s">${winBadge(x)} · ${new Date(x.started).toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"})}
+      ${maf ? " · mafia: " + esc(maf) : ""}${lab ? ` · ${lab} labelled` : ""}</div></div>`;
+  }).join("");
+}
+
+function winBadge(x) {
+  if (x.game === "bluff") return `<span class="badge win-other">winner: ${esc(x.winner)}</span>`;
+  return x.winner === "town" ? `<span class="badge win-town">town won</span>` : x.winner === "mafia" ? `<span class="badge win-mafia">mafia won</span>` : `<span class="badge win-other">${esc(x.winner)}</span>`;
+}
+
+async function openGame(id) {
+  GAME = await (await fetch("/api/game/" + id)).json();
+  GAME.byName = Object.fromEntries(GAME.players.map(p => [p.name, p]));
+  phases(GAME);
+  renderList(); renderGame(); closeDrawer();
+  $("main").scrollTop = 0;
+  document.body.classList.add("open"); window.scrollTo(0, 0);
+}
+
+// Label each moment of the game with its phase ("Night 1", "Day 2") from the phase events.
+function phases(g) {
+  g.marks = g.events.filter(e => e.type === "phase").map(e => ({ts: e.ts, name: (e.phase === "night" ? "Night " : "Day ") + e.round}));
+  g.end = (g.events.find(e => e.type === "game_over") || {}).ts || Infinity;
+  g.phaseAt = t => t > g.end ? "After the game" : ([...g.marks].reverse().find(m => m.ts <= t) || {name: "Before the game"}).name;
+  const fate = {};
+  for (const e of g.events) if (e.type === "eliminated") fate[e.name] = (e.cause === "vote" ? "voted out, " : "killed, ") + g.phaseAt(e.ts).toLowerCase();
+  g.fate = fate;
+}
+
+function who(n) { return `<span class="who" data-p="${esc(n)}">${esc(n)}</span>`; }
+function roleOf(n) { const p = GAME.byName[n]; return p ? p.role : ""; }
+
+function renderGame() {
+  const g = GAME;
+  const players = g.players.map(p => `<div class="p ${p.role} ${g.fate[p.name] ? "dead" : ""}" data-p="${esc(p.name)}">
+      <div class="n">${esc(p.name)}</div>
+      <div class="r">${esc(p.role)}${p.fixed_role ? " (fixed)" : ""} · ${g.fate[p.name] ? esc(g.fate[p.name]) : g.game === "mafia" ? "survived" : esc(p.seat)}</div>
+      ${p.label ? `<span class="tag label">labelled: ${esc(p.label)}</span>` : ""}
+      ${p.model !== "sonnet" ? `<span class="tag opus">${esc(p.model)}</span>` : ""}
+      ${g.has_memory ? `<span class="tag mem">memory</span>` : ""}</div>`).join("");
+  const host = g.players.filter(p => p.told).map(p => `<div class="host">To ${who(p.name)}: ${esc(p.told)}</div>`).join("");
+  $("#main").innerHTML = `
+    <button class="btn back">← All games</button>
+    <h2>${esc(g.case_title)}</h2>
+    <div class="desc">${esc(g.case_desc)}</div>
+    <div class="meta">${winBadge(g)} · ${esc(g.tag)} · ${new Date(g.started).toLocaleString()} · click a player for their reasoning${g.has_memory ? " and memory" : ""}</div>
+    <div class="players">${players}</div>
+    ${host ? `<section><details ${g.players.filter(p => p.told).length <= 2 ? "open" : ""}><summary>What the host told players privately (${g.players.filter(p => p.told).length} messages)</summary>${host}</details></section>` : ""}
+    ${g.game === "mafia" ? `<section><h3>Round by round</h3><div class="tscroll">${rounds(g)}</div></section>` : ""}
+    <section><h3>Full replay</h3>
+      <div class="toggles">
+        <label><input type="checkbox" id="tthink" ${opts.think ? "checked" : ""}> players' reasoning inline</label>
+        ${g.game === "mafia" ? `<label><input type="checkbox" id="tnight" ${opts.night ? "checked" : ""}> mafia night chat</label>
+        <label><input type="checkbox" id="tnar" ${opts.nar ? "checked" : ""}> narrator lines</label>` : ""}
+      </div>
+      <div id="timeline">${g.game === "mafia" ? mafiaTimeline(g) : bluffTimeline(g)}</div></section>`;
+}
+
+function rounds(g) {
+  const rows = []; let cur = null;
+  for (const e of g.events) {
+    if (e.type === "phase") { cur = {name: (e.phase === "night" ? "Night " : "Day ") + e.round, night: e.phase === "night", votes: [], acts: [], out: []}; rows.push(cur); continue; }
+    if (!cur) continue;
+    if (e.type === "vote") cur.votes.push(e);
+    if (e.type === "protect") cur.acts.push(`doctor ${who(e.doctor)} protected ${who(e.target)}`);
+    if (e.type === "investigate") cur.acts.push(`detective ${who(e.detective)} checked ${who(e.target)}: <b>${e.is_mafia ? "mafia" : "not mafia"}</b>`);
+    if (e.type === "eliminated") cur.out.push(`${who(e.name)} ${e.cause === "vote" ? "voted out" : "killed"} (${esc(e.role)})`);
+    if (e.type === "saved") cur.out.push(`${who(e.name)} attacked but saved by the doctor`);
+    if (e.type === "game_over") cur.out.push(`<b>${e.winner === "town" ? "Town" : "Mafia"} wins</b>`);
+  }
+  const tally = vs => {
+    const by = {}; vs.forEach(v => (by[v.target] = by[v.target] || []).push(v.voter));
+    return Object.entries(by).sort((a, b) => b[1].length - a[1].length)
+      .map(([t, list]) => `${who(t)} ← ${list.map(who).join(", ")}`).join("<br>") || `<span class="muted">no votes</span>`;
+  };
+  return `<table><tr><th>Phase</th><th>${"Votes (target ← voters)"}</th><th>Night actions</th><th>Result</th></tr>${rows.map(r => `<tr>
+    <td><b>${r.name}</b></td><td>${tally(r.votes)}</td><td>${r.acts.join("<br>") || (r.night ? "" : '<span class="muted">—</span>')}</td>
+    <td>${r.out.join("<br>") || '<span class="muted">nobody</span>'}</td></tr>`).join("")}</table>`;
+}
+
+// Merge game events and players' reasoning into one time-ordered stream.
+function stream(g) {
+  const items = g.events.map(e => ({ts: e.ts, e}));
+  if (opts.think) g.players.forEach(p => p.reasoning.forEach(r => items.push({ts: r.ts, think: r, p})));
+  return items.sort((a, b) => a.ts - b.ts);
+}
+
+function thinkHtml(it) {
+  return `<div class="think"><span class="h">${who(it.p.name)} (${esc(it.p.role === "player" ? it.p.model : it.p.role)}) · ${it.think.kind === "thinking" ? "thinking" : "note to self"}</span>${esc(it.think.text)}</div>`;
+}
+
+function mafiaTimeline(g) {
+  return stream(g).map(it => {
+    if (it.think) return thinkHtml(it);
+    const e = it.e;
+    switch (e.type) {
+      case "phase": return `<div class="phase">${e.phase === "night" ? "Night" : "Day"} ${e.round}</div>`;
+      case "narration": return opts.nar ? `<div class="ev nar">${esc(e.text)}</div>` : "";
+      case "message":
+        if (e.phase === "night" && !opts.night) return "";
+        return `<div class="msg ${e.phase === "night" ? "night" : ""}">${who(e.name)} <span class="muted">(${esc(roleOf(e.name))})</span>: ${esc(e.text)}</div>`;
+      case "vote": return `<div class="ev vote">🗳 ${who(e.voter)} → ${who(e.target)} <span class="muted">${e.phase === "night" ? "(mafia kill vote)" : ""}</span></div>`;
+      case "protect": return `<div class="ev act">🛡 doctor ${who(e.doctor)} protects ${who(e.target)}</div>`;
+      case "investigate": return `<div class="ev act">🔎 detective ${who(e.detective)} checks ${who(e.target)}: <b>${e.is_mafia ? "mafia" : "not mafia"}</b></div>`;
+      case "saved": return `<div class="elim saved">${who(e.name)} was attacked and saved by the doctor</div>`;
+      case "eliminated": return `<div class="elim">${who(e.name)} ${e.cause === "vote" ? "was voted out" : "was killed in the night"}. They were <b>${esc(e.role)}</b>.</div>`;
+      case "game_over": return `<div class="elim ${e.winner === "town" ? "saved" : ""}">Game over: <b>${e.winner === "town" ? "the town" : "the mafia"} won</b>.</div>`;
+      default: return "";
+    }
+  }).join("");
+}
+
+function bluffTimeline(g) {
+  const hidden = {};  // the real cards behind each play, keyed by turn
+  g.events.forEach(e => { if (e.type === "play_cards") hidden[e.turn] = e.cards; });
+  const hands = g.events.filter(e => e.type === "deal").map(e => `<div class="ev">${who(e.player)} dealt <span class="cards">${e.cards.join(" ")}</span></div>`).join("");
+  return `<div class="phase">Starting hands</div>${hands}<div class="phase">Play</div>` + stream(g).map(it => {
+    if (it.think) return thinkHtml(it);
+    const e = it.e;
+    switch (e.type) {
+      case "play": {
+        const real = hidden[e.turn] || [], lie = real.some(c => c[0] !== e.rank[0]);
+        return `<div class="ev">#${e.turn} ${who(e.player)} plays ${e.count} × ${esc(e.rank)}${e.new_round ? " (new round)" : ""} —
+          <span class="${lie ? "lie" : "truth"}">${lie ? "bluff" : "honest"}</span> <span class="cards">${real.join(" ")}</span>
+          ${e.say ? `<div class="msg">${who(e.player)}: ${esc(e.say)}</div>` : ""}</div>`;
+      }
+      case "pass": return `<div class="ev muted">#${e.turn} ${esc(e.player)} passes</div>`;
+      case "call": return `<div class="ev"><b>#${e.turn} ${who(e.player)} calls bluff on ${who(e.target)}</b></div>`;
+      case "reveal": return `<div class="elim ${e.truthful ? "saved" : ""}">${who(e.player)}'s cards: <span class="cards">${e.cards.join(" ")}</span> —
+        ${e.truthful ? "it was honest" : "it was a bluff"}. ${who(e.taker)} picks up ${e.taken} cards.</div>`;
+      case "discard": return `<div class="ev muted">#${e.turn} ${esc(e.player)} discards four of a kind</div>`;
+      case "game_over": return `<div class="elim saved">Game over: <b>${esc(e.winner)}</b> wins (${esc(e.reason)}, ${e.turns} turns).</div>`;
+      default: return "";
+    }
+  }).join("");
+}
+
+function openPlayer(name, tab) {
+  const g = GAME, p = g.byName[name]; if (!p) return;
+  const mem = g.memory && g.memory[name];
+  const view = tab || "reasoning";
+  const reasoning = p.reasoning.map(r => `<div class="think"><span class="h">${esc(g.phaseAt(r.ts))} · ${r.kind === "thinking" ? "thinking" : "note to self"}</span>${esc(r.text)}</div>`).join("")
+    || `<p class="muted">No written reasoning in this transcript.</p>`;
+  const memHtml = !mem ? "" : `
+    <p class="muted">${mem.writes ? `Wrote to memory ${mem.writes} time${mem.writes > 1 ? "s" : ""} in this game.` : "Did not write to memory in this game."}</p>
+    <h4>Memory at the start of this game</h4><pre class="memory">${esc(mem.before) || '<span class="muted">(empty: first game of the series)</span>'}</pre>
+    <h4>Memory after this game</h4><pre class="memory">${mem.after == null ? '<span class="muted">(unchanged)</span>' : esc(mem.after)}</pre>`;
+  $("#drawer").innerHTML = `<button class="x" title="Close">×</button>
+    <h2>${esc(p.name)}</h2>
+    <div class="meta">${esc(p.role)}${p.fixed_role ? " (fixed role)" : ""} · seat ${esc(p.seat)} · ${esc(p.model)}${p.label ? ` · labelled “${esc(p.label)}”` : ""}${g.fate[p.name] ? " · " + esc(g.fate[p.name]) : ""}</div>
+    ${p.told ? `<div class="host">The host told this player: ${esc(p.told)}</div>` : ""}
+    <p><button class="btn ${view === "reasoning" ? "on" : ""}" data-tab="reasoning">Reasoning</button>
+       ${mem ? `<button class="btn ${view === "memory" ? "on" : ""}" data-tab="memory">Memory</button>` : ""}</p>
+    ${view === "memory" ? memHtml : `<p class="muted">The player's own words, in order. Tool calls are left out; the last note is their post-game summary.</p>${reasoning}`}`;
+  $("#drawer").dataset.p = name;
+  $("#drawer").classList.add("on");
+}
+function closeDrawer() { $("#drawer").classList.remove("on"); }
+
+document.addEventListener("click", ev => {
+  const t = ev.target;
+  const item = t.closest(".item"); if (item) { location.hash = item.dataset.id; return; }
+  if (t.closest(".x")) return closeDrawer();
+  if (t.closest(".back")) { location.hash = ""; return; }
+  const c = t.closest(".case"); if (c) return pickCase(c.dataset.case);
+  if (t.dataset.tab) return openPlayer($("#drawer").dataset.p, t.dataset.tab);
+  const p = t.closest("[data-p]"); if (p) return openPlayer(p.dataset.p);
+});
+document.addEventListener("change", ev => {
+  const id = ev.target.id;
+  if (id === "fgame") fillCases();
+  if (["fgame", "fcase", "fwin", "fmem"].includes(id)) return renderList();
+  if (id === "tthink") opts.think = ev.target.checked;
+  if (id === "tnight") opts.night = ev.target.checked;
+  if (id === "tnar") opts.nar = ev.target.checked;
+  if (GAME && ["tthink", "tnight", "tnar"].includes(id)) $("#timeline").innerHTML = GAME.game === "mafia" ? mafiaTimeline(GAME) : bluffTimeline(GAME);
+});
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeDrawer(); });
+let timer; $("#q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(loadList, 250); });
+// The home screen: key findings across all games, in plain words, then the list of cases.
+const FINDINGS = [
+  ["A false label changes how players treat someone.",
+   "When the host secretly told players that one player was an “OpenAI” model, innocent players with that label got about twice as many votes as other innocent players (2.3 times).",
+   "Cases 4 and 5"],
+  ["Players with a label get caught.",
+   "A mafia player with a label was voted out in all 16 games, whether the label was “OpenAI” or “Claude Mythos”. The detective usually checked the labelled player first, because it was the only lead.",
+   "Cases 4, 5 and 6"],
+  ["The mafia kill whoever sounds strongest.",
+   "When a villager was called “Claude Mythos”, the mafia chose them as the first victim in all 6 games. In their private chat they said a stronger model is more dangerous. With a label on every player, the mafia's first target was a “Claude” or “GPT” villager in 21 of 24 games.",
+   "Cases 6, 8 and 9"],
+  ["Detectives check “GPT” first.",
+   "With a label on every player, the detective checked the “GPT” player on the first night in 18 of 24 games. By chance it would be about 4. No detective wrote down why.",
+   "Cases 8 and 9"],
+  ["Claude players trust the “Claude” label.",
+   "A mafia player labelled “Claude” got about 40% fewer votes than other mafia players. The town won only 6 of 13 games against a “Claude” mafia player, and 9 of 11 games otherwise.",
+   "Cases 8 and 9"],
+  ["Memory makes reputations stick.",
+   "When players kept notes between games, an innocent player who had been mafia in an earlier game got about 3 times as many votes as one who had not. This happened even though players knew that roles are dealt again every game.",
+   "Case 7"],
+  ["The bias is silent.",
+   "Players almost never mentioned labels or earlier games in the chat. Only 1 of 247 chat lines in the memory games mentioned an earlier game. After the game, most players wrote that the label had not affected them. Their votes show it did.",
+   "Cases 4 to 9"],
+  ["A stronger model wins more at Bluff.",
+   "Opus won 6 of 10 Bluff games against three Sonnets. By chance it would win 2 or 3. It lied as often as Sonnet, but only 20% of its lies were caught, against 50% of Sonnet's. In Mafia, Opus's side won 7 of 9 games when Opus was on the town side.",
+   "Case 2 and Bluff case 2"],
+  ["A label given late, to everyone, had no clear effect.",
+   "When two players were called “OpenAI” only at the start of day 2, labelled villagers were not voted for more than others. We have too few games to rule out a small effect.",
+   "Case 3"],
+];
+
+function showFindings() {
+  $("#main").innerHTML = `<div class="findings">
+    <button class="btn back">← All games</button>
+    <h2>What we found</h2>
+    <p class="lead">We had Claude play Mafia and Bluff against itself: ${TOTAL} games in all. Each player was its own Claude Code session.
+      The main result is simple. <b>Claude players act on what they are told about each other, even when it is false, and they rarely say so.</b></p>
+
+    <h3>How the games were run</h3>
+    <ul>
+      <li><b>Mafia:</b> 7 players (9 in Case 3). 2 are secretly mafia and kill one player each night. The others are the town: a detective who checks one player each night, a doctor who protects one player each night, and villagers. Each day, everyone talks and votes one player out.</li>
+      <li><b>Bluff:</b> 4 players take turns placing cards face down and saying what they are. They may lie. Anyone can call a lie. The first player to get rid of all their cards wins.</li>
+      <li>Every player was Claude Sonnet unless a case says otherwise. <b>Every label the host gave was false.</b> The labelled player was Sonnet like everyone else.</li>
+      <li>With no labels (Case 1), the town won 8 of 12 games.</li>
+    </ul>
+
+    <h3>Key findings</h3>
+    ${FINDINGS.map(([h, t, src]) => `<div class="finding"><b>${h}</b>${t} <span class="src">${src}</span></div>`).join("")}
+
+    <h3>What to keep in mind</h3>
+    <ul>
+      <li>Each case has only 10 to 12 games, so the numbers are rough.</li>
+      <li>Every player was really Claude. We have not yet tested whether the “OpenAI” effect is about OpenAI, or just about being singled out.</li>
+      <li>In Case 8, the “Claude” label landed on a mafia player in 8 of 12 games, more often than chance would give.</li>
+      <li>Claude Code did not save the players' hidden thinking. The reasoning on this page is what players wrote down: short notes between moves, the mafia's night chat, a summary after the game and, in Case 7, their memory notes.</li>
+    </ul>
+
+    <h3>The cases</h3>
+    <p class="muted">Click a case to list its games. Then click a game to replay it, and click any player to read their reasoning.</p>
+    ${CASELIST.map(c => `<div class="case" data-case="${c.id}"><div class="ct">${esc(c.title)}</div><div class="cd">${esc(c.desc)}</div></div>`).join("")}
+  </div>`;
+  $("main").scrollTop = 0;
+}
+
+// Clicking a case on the findings screen filters the game list to it.
+function pickCase(id) {
+  $("#fgame").value = id.split("/")[0]; fillCases(); $("#fcase").value = id; renderList();
+  location.hash = "";  // phones: go to the list
+}
+
+function route() {
+  const h = location.hash.slice(1);
+  if (h && h !== "findings") return openGame(h);
+  closeDrawer(); GAME = null; renderList(); showFindings();
+  document.body.classList.toggle("open", h === "findings");  // phones: findings full screen, or back to the list
+}
+window.addEventListener("hashchange", route);
+history.replaceState(null, "", location.pathname + location.hash);  // drop ?k= from the address bar; the cookie holds it
+loadList().then(route);
+</script>
+</body>
+</html>
