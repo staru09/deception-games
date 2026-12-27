@@ -331,3 +331,8 @@ body.page {
   border-radius: 9px; background: var(--sheet); color: var(--ink); font: 500 12.5px var(--mono); }
 .key-form input:focus, .model-input:focus { outline: none; border-color: var(--orange); box-shadow: 0 0 0 3px var(--selection); }
 .seat-name:has(+ .model-input) { flex: none; }   /* the "AI" label stays whole beside the model box */
+
+/* New room: the player count beside the button */
+.new-room { display: flex; align-items: center; gap: 10px; }
+.page .field.inline { display: flex; align-items: center; gap: 8px; margin: 0; }
+.page .field.inline input { width: 4.5em; }

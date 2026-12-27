@@ -1,28 +1,28 @@
 // node frontend/play/lobby.check.mjs
 import assert from 'node:assert/strict';
-import { seatSummary, canStart } from './lobby.js';
+import { seatSummary, canStart, timeLeft } from './lobby.js';
 import { safeNext } from '../auth/auth.js';
 
-const agent = n => ({ seat_no: n, kind: 'agent', model: 'mock', user_id: null, ready: false });
-const person = (n, ready) => ({ seat_no: n, kind: 'person', user_id: 'u' + n, user_name: 'P' + n, ready });
-const host = (...seats) => ({ seats_total: seats.length, seats });
+const agent = n => ({ seat_no: n, kind: 'agent', model: 'mock', user_id: null });
+const person = n => ({ seat_no: n, kind: 'person', user_id: 'u' + n, user_name: 'P' + n });
+const open = n => ({ seat_no: n, kind: 'person', user_id: null });
+const host = (min, ...seats) => ({ seats_total: seats.length, min_players: min, seats });
 
-// host view: agents count as ready, so 3 agents + 2 ready people of 6
-const waiting = host(person(0, true), person(1, true), person(2, false), agent(3), agent(4), agent(5));
-assert.equal(seatSummary(waiting), '5 of 6 ready');
-assert.equal(canStart(waiting), false);               // a seated person isn't ready
-assert.equal(seatSummary(host(person(0, true), agent(1))), '2 of 2 ready');
-assert.equal(canStart(host(person(0, true), agent(1))), true);
-// an empty person seat has no one to wait for
-assert.equal(canStart(host(person(0, true), { seat_no: 1, kind: 'person', user_id: null, ready: false })), true);
-// an all-agent table is immediately ready to start
-assert.equal(seatSummary(host(agent(0), agent(1), agent(2), agent(3))), '4 of 4 ready');
-assert.equal(canStart(host(agent(0), agent(1), agent(2), agent(3))), true);
+// Start now: the game's minimum of players; empty seats don't count and no AI fills them
+assert.equal(canStart(host(4, person(0), person(1), person(2), open(3), open(4), open(5))), false);
+assert.equal(canStart(host(4, person(0), person(1), person(2), person(3), open(4), open(5))), true);
+assert.equal(canStart(host(2, person(0), agent(1))), true);          // an admin's agent seat counts
+assert.equal(canStart({ seats_total: 6, min_players: 4 }), false);   // not the host
 
-// non-host view: no seat details
-const guest = { id: 'x', game: 'senate', status: 'lobby', seats_total: 6, you: { ready: false }, settings: {} };
-assert.equal(seatSummary(guest), '6 seats · waiting for the host');
-assert.equal(canStart(guest), false);
+// the joined count, when the server gives it; else only the table size
+assert.equal(seatSummary({ seats_total: 6, joined: 3 }), '3 of 6 joined');
+assert.equal(seatSummary({ seats_total: 6 }), '6 seats');
+
+// the countdown
+assert.equal(timeLeft(1000, 880), '2:00');
+assert.equal(timeLeft(1000, 999.2), '0:01');
+assert.equal(timeLeft(1000, 1000), null);
+assert.equal(timeLeft(1000, 1005), null);
 
 // safeNext: same-origin paths only
 const O = 'https://arena.example';

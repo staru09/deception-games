@@ -47,6 +47,7 @@ def arena_env(monkeypatch, tmp_path):
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     arena_env(monkeypatch, tmp_path)
+    monkeypatch.setattr("web.app.START_EVERY_S", 3600)  # tests start rooms themselves; test_auto_start calls start_due
     # base_url keeps the Host allowlist real; requests that need it send Origin: http://127.0.0.1
     with TestClient(create_app(), base_url="http://127.0.0.1") as c:
         yield c

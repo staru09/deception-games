@@ -28,8 +28,49 @@ def test_create_defaults():
     r = rooms.create("senate", HOST)
     assert len(r.seats) == 5 and r.status == "lobby" and r.settings == DEFAULT_SETTINGS
     assert (r.seats[0].kind, r.seats[0].user_id) == ("person", "h")
-    assert {s.kind for s in r.seats[1:]} == {"agent"} and r.seats[1].model == "mock"
+    assert {s.kind for s in r.seats[1:]} == {"person"} and not any(s.user_id for s in r.seats[1:])  # no AI
     assert len(r.id) == 10 and len(r.invite) == 16
+
+
+def test_create_takes_a_player_count():
+    rooms = Rooms()
+    r = rooms.create("mafia", HOST, 7)
+    assert len(r.seats) == 7 and {s.kind for s in r.seats} == {"person"}
+    rooms.cancel(r.id, HOST)
+    for bad in (3, 11, "6", 6.0, True):
+        assert code(lambda: rooms.create("mafia", HOST, bad)) == 400
+    assert code(lambda: rooms.create("bluff", HOST, 5)) == 400
+
+
+def test_join_window():
+    t = [1000.0]
+    rooms = Rooms(clock=lambda: t[0])
+    r = rooms.create("mafia", HOST, 6)
+    rooms.join(r.invite, person(1))
+    t[0] += DEFAULT_SETTINGS["join_window_s"] + 1
+    assert code(lambda: rooms.join(r.invite, person(2))) == 409  # late: turned away
+    assert rooms.join(r.invite, person(1)) is r  # already seated: fine
+    assert rooms.due() == []  # 2 players: Mafia needs 4
+    assert code(lambda: rooms.start(r.id, HOST)) == 409
+    rooms.restart_timer(r.id, HOST)
+    assert code(lambda: rooms.restart_timer(r.id, person(1))) == 403
+    for i in (2, 3):
+        rooms.join(r.invite, person(i))
+    assert rooms.due() == []  # 4 of 6, window still open
+    t[0] += DEFAULT_SETTINGS["join_window_s"] + 1
+    assert rooms.due() == [r.id]
+    rooms.start(r.id)  # the server starts it: no user
+    assert [s.user_id for s in r.seats] == ["h", "u1", "u2", "u3"]  # empty seats dropped, none made AI
+    assert [s.seat_no for s in r.seats] == [0, 1, 2, 3] and {s.kind for s in r.seats} == {"person"}
+    assert sorted(s.role for s in r.seats) == sorted(mafia_roles(4))
+
+
+def test_full_room_is_due_at_once():
+    rooms = Rooms()
+    r = rooms.create("poker", HOST)
+    assert rooms.due() == []
+    rooms.join(r.invite, person(1))
+    assert rooms.due() == [r.id]
 
 
 @pytest.mark.parametrize("game", list(LIMITS))
@@ -92,24 +133,28 @@ def test_leave_and_unseat():
     assert rooms.for_user(person(1)) == []
 
 
-def test_start_requires_ready():
+def test_start_needs_the_minimum_not_ready():
     rooms = Rooms()
-    r = rooms.create("senate", HOST)
-    assert code(lambda: rooms.start(r.id, HOST)) == 409
-    rooms.set_ready(r.id, HOST, True)
-    assert rooms.start(r.id, HOST).status == "running"
+    r = rooms.create("senate", HOST, 6)
+    for i in (1, 2, 3):
+        rooms.join(r.invite, person(i))
+    assert code(lambda: rooms.start(r.id, HOST)) == 409  # 4 of 6: Senate needs 5
+    rooms.join(r.invite, person(4))
+    assert code(lambda: rooms.start(r.id, person(1))) == 403  # only the host
+    assert rooms.start(r.id, HOST).status == "running"  # nobody pressed Ready
+    assert len(r.seats) == 5 and {s.kind for s in r.seats} == {"person"}
     assert code(lambda: rooms.start(r.id, HOST)) == 409
 
 
-def test_start_fills_empty_people_with_agents():
+def test_admin_agent_seats_still_play():  # the experiments' API: an admin's agent seats count as players
     rooms = Rooms()
     r = rooms.create("mafia", HOST)
-    rooms.set_seats(r.id, HOST, [{"kind": "person"}] * 4)
-    rooms.set_settings(r.id, HOST, {"default_model": "openai/gpt-5-mini"})
-    rooms.set_ready(r.id, HOST, True)
+    rooms.set_seats(r.id, HOST, [{"kind": "person"}, {"kind": "person"}, {"kind": "agent"}, {"kind": "agent"}])
+    assert code(lambda: rooms.start(r.id, HOST)) == 409  # 3 players: the empty person seat isn't filled by AI
+    rooms.join(r.invite, person(1))
     rooms.start(r.id, HOST)
-    assert [s.kind for s in r.seats] == ["person", "agent", "agent", "agent"]
-    assert r.seats[1].model == "openai/gpt-5-mini" and r.seats[0].model is None
+    assert [s.kind for s in r.seats] == ["person", "person", "agent", "agent"]
+    assert r.seats[2].model == "mock" and r.seats[0].model is None
 
 
 def test_role_counts():
@@ -152,7 +197,7 @@ def test_poker_has_no_roles():
     rooms = Rooms()
     r = rooms.create("poker", ADMIN)
     assert code(lambda: rooms.set_seats(r.id, ADMIN, [{"kind": "person", "role": "x"}, {"kind": "agent"}])) == 400
-    rooms.set_ready(r.id, ADMIN, True)
+    rooms.join(r.invite, person(1))
     assert rooms.start(r.id, ADMIN).seats[0].role is None
 
 
@@ -186,7 +231,7 @@ def test_rate_limits():
 
 
 def test_view_hides_seat_types():
-    rooms = Rooms()
+    rooms = Rooms(clock=lambda: 1000.0)
     r = rooms.create("mafia", HOST)
     rooms.set_seats(r.id, HOST, [{"kind": "person"}, {"kind": "person"}, {"kind": "agent", "model": "openai/gpt-5"}, {"kind": "agent"}])
     rooms.join(r.invite, person(1))
@@ -202,6 +247,10 @@ def test_view_hides_seat_types():
         assert bad not in text
     assert "mock" in json.dumps(view(r, HOST)) and view(r, HOST)["seats"][2]["model"] == "openai/gpt-5"
     assert view(r, ADMIN)["seats"]  # admins see everything
+    assert "joined" not in v  # with agent seats, a count of people would tell them apart
+    plain = rooms.create("mafia", person(5), 6)
+    rooms.join(plain.invite, person(6))
+    assert view(plain, None)["joined"] == 2 and view(plain, None)["join_deadline"] == 1000.0 + DEFAULT_SETTINGS["join_window_s"]
 
 
 def test_bad_input_is_400():
@@ -217,7 +266,8 @@ def test_finish_only_from_running():
     r = rooms.create("senate", HOST)
     rooms.finish(r.id, "finished")
     assert r.status == "lobby"
-    rooms.set_ready(r.id, HOST, True)
+    for i in range(1, 5):
+        rooms.join(r.invite, person(i))
     rooms.start(r.id, HOST)
     rooms.cancel(r.id, HOST)
     rooms.finish(r.id, "finished")

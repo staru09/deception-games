@@ -74,7 +74,7 @@ def test_admin_cancel_running_senate(client, tmp_path):
     rid, ana, ben = senate_room(client)
     cy, admin = login(client, "cy"), login_admin(client)
     other = api(client, cy, "POST", "/api/rooms", {"game": "senate"}).json()["id"]  # cy alone with four agents
-    api(client, cy, "POST", f"/api/rooms/{other}/ready", {"ready": True})
+    api(client, cy, "PUT", f"/api/rooms/{other}/seats", {"seats": [{"kind": "person"}] + [{"kind": "agent", "model": "mock"}] * 4})
     out = {"ana": [], "ben": [], "cy": []}
     with connect(client, rid, ana) as ws, connect(client, rid, ben) as ben_ws, connect(client, other, cy) as cy_ws:
         assert api(client, ana, "POST", f"/api/rooms/{rid}/start").status_code == 200

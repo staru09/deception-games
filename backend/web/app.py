@@ -14,6 +14,7 @@ from .admin_api import router as admin_router
 from .auth import router as auth_router
 from .keys import router as keys_router
 from .rooms import RoomError, Rooms
+from . import rooms_api
 from .rooms_api import router as rooms_router
 from .runner import Runner
 from .settings import Settings
@@ -23,6 +24,7 @@ from .waitlist import router as waitlist_router
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 LOOPBACK_NAMES = {"127.0.0.1", "localhost", "::1"}
 EXPIRE_EVERY_S = 60
+START_EVERY_S = 1
 MISINFORMATION_PAGES = ("/misinformation/", "/misinformation/index.html")  # the Mafia page
 
 for suffix, kind in {".jsonl": "application/x-ndjson", ".glb": "model/gltf-binary",
@@ -45,12 +47,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     app.state.rooms.expire()
                 except Exception:  # keep expiring later ones
                     traceback.print_exc()
-        task = asyncio.create_task(expire())
+        async def start_due():  # ponytail: polls every second; fine for a few lobbies
+            while True:
+                await asyncio.sleep(START_EVERY_S)
+                try:
+                    await rooms_api.start_due(app.state)
+                except Exception:  # keep starting later ones
+                    traceback.print_exc()
+        tasks = [asyncio.create_task(expire()), asyncio.create_task(start_due())]
         yield
         await asyncio.to_thread(app.state.runner.shutdown)  # no Mafia process outlives the server
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings

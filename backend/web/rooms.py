@@ -1,4 +1,5 @@
-"""Rooms: the lobby rules for mixed human/AI games. Pure in-memory logic, no HTTP, no launching."""
+"""Rooms: the lobby rules. The host picks a player count; people fill the seats from the invite link within the
+join window, and the room starts when it is full or the window ends. Pure in-memory logic, no HTTP, no launching."""
 import random
 import secrets
 import threading
@@ -13,10 +14,11 @@ from .auth import User
 
 LIMITS = {"mafia": (4, 10), "misinformation": (4, 10), "senate": (5, 10), "poker": (2, 2), "bluff": (4, 4)}
 DEFAULT_SETTINGS = {"poker_action_s": 30, "bluff_action_s": 30, "senate_choice_s": 45, "senate_say_s": 60, "mafia_vote_s": 30,
-                    "day_minutes": 3, "night_minutes": 1, "hands": 20, "discussion_rounds": 1, "default_model": "mock"}
+                    "day_minutes": 3, "night_minutes": 1, "hands": 20, "discussion_rounds": 1, "join_window_s": 120,
+                    "default_model": "mock"}
 RANGES = {"poker_action_s": (10, 600), "bluff_action_s": (10, 600), "senate_choice_s": (10, 600), "senate_say_s": (10, 600),
           "mafia_vote_s": (10, 600), "day_minutes": (1, 15), "night_minutes": (1, 15),
-          "hands": (1, 200), "discussion_rounds": (0, 3)}
+          "hands": (1, 200), "discussion_rounds": (0, 3), "join_window_s": (30, 1800)}
 EXPIRE_AFTER = 30 * 60
 MAX_OPEN, MAX_PER_DAY = 1, 20
 
@@ -52,6 +54,10 @@ class Room:
     started_at: float | None = None
     ended_at: float | None = None
     kicked: set[str] = field(default_factory=set)
+    opened_at: float = 0.0  # the join window runs from here: the creation, or the host's last timer restart
+
+    def join_deadline(self) -> float:
+        return self.opened_at + self.settings["join_window_s"]
 
 
 def mafia_roles(n: int) -> list[str]:
@@ -116,17 +122,23 @@ class Rooms:
             return f"you can create at most {MAX_PER_DAY} rooms a day"
         return None
 
-    def create(self, game: str, host: User) -> Room:
+    def create(self, game: str, host: User, players=None) -> Room:
+        """Every seat is a person's; the host takes the first. players: the table size (default: the game's minimum)."""
         if game not in LIMITS:
             raise RoomError(400, "unknown game")
+        lo, hi = LIMITS[game]
+        players = lo if players is None else players
+        if isinstance(players, bool) or not isinstance(players, int) or not lo <= players <= hi:
+            raise RoomError(400, f"{game} takes {lo}-{hi} players" if lo != hi else f"{game} takes {lo} players")
         with self.lock:
             if (why := self.can_create(host)):
                 raise RoomError(429, why)
             settings = dict(DEFAULT_SETTINGS)
             seats = [Seat(0, "person", user_id=host.id, user_name=host.name)]
-            seats += [Seat(i, "agent", settings["default_model"]) for i in range(1, LIMITS[game][0])]
+            seats += [Seat(i, "person") for i in range(1, players)]
+            now = self.clock()
             room = Room(secrets.token_urlsafe(8)[:10], game, host.id, host.is_admin, secrets.token_urlsafe(12)[:16],
-                        "lobby", seats, settings, self.clock())
+                        "lobby", seats, settings, now, opened_at=now)
             self.rooms[room.id] = room
             return room
 
@@ -197,6 +209,8 @@ class Rooms:
             self._in_lobby(room)
             if any(s.user_id == user.id for s in room.seats):
                 return room
+            if self.clock() > room.join_deadline():
+                raise RoomError(409, "this invite has expired: the game is starting without new players")
             if user.id in room.kicked:
                 raise RoomError(403, "you were removed from this room")
             seat = next((s for s in room.seats if s.kind == "person" and not s.user_id), None)
@@ -241,16 +255,37 @@ class Rooms:
             seat.ready = bool(ready)
             return room
 
-    # ---- life cycle
-    def start(self, room_id: str, user: User) -> Room:
+    def restart_timer(self, room_id: str, user: User) -> Room:
+        """A fresh join window, e.g. when it ended with too few players."""
         with self.lock:
             room = self._host_lobby(room_id, user)
-            if any(s.user_id and not s.ready for s in room.seats):
-                raise RoomError(409, "everyone seated must be ready")
+            room.opened_at = self.clock()
+            return room
+
+    # ---- life cycle
+    @staticmethod
+    def _why_not(room: Room) -> str | None:
+        """Why the room can't start yet. Players: the seated people and any agent seats an admin made (no AI
+        fills an empty seat). Admin-fixed roles were dealt for the full table, so then every seat must be taken."""
+        players, lo = sum(1 for s in room.seats if s.user_id or s.kind == "agent"), LIMITS[room.game][0]
+        if players < lo:
+            return f"{room.game} needs at least {lo} players"
+        if players < len(room.seats) and any(s.role for s in room.seats):
+            return "this table has fixed roles: every seat must be taken"
+        return None
+
+    def start(self, room_id: str, user: User | None = None) -> Room:
+        """user: the host pressing Start; None: the server, when the room is full or its join window ended."""
+        with self.lock:
+            room = self._host_lobby(room_id, user) if user else self.get(room_id)
+            self._in_lobby(room)
+            if (why := self._why_not(room)):
+                raise RoomError(409, why)
+            room.seats = [s for s in room.seats if s.user_id or s.kind == "agent"]  # empty seats go
+            for i, s in enumerate(room.seats):
+                s.seat_no = i
             pool = roles_for(room.game, len(room.seats))
             for s in room.seats:
-                if s.kind == "person" and not s.user_id:
-                    s.kind = "agent"
                 if s.kind == "agent":
                     s.model = s.model or room.settings["default_model"]
                 if s.role:
@@ -279,6 +314,14 @@ class Rooms:
                 self._end(room, "cancelled")
             return room
 
+    def due(self) -> list[str]:
+        """Lobbies to start now: every seat taken, or the join window over with enough players."""
+        with self.lock:
+            now = self.clock()
+            return [r.id for r in self.rooms.values() if r.status == "lobby" and (
+                all(s.user_id or s.kind == "agent" for s in r.seats)
+                or (now > r.join_deadline() and not self._why_not(r)))]
+
     def expire(self) -> list[Room]:
         with self.lock:
             old = [r for r in self.rooms.values() if r.status == "lobby" and self.clock() - r.created_at > EXPIRE_AFTER]
@@ -293,14 +336,17 @@ class Rooms:
 
 
 def view(room: Room, user: User | None) -> dict:
-    """What the API shows. Only admins, and the host until the start, see seat kinds, models, names and ids."""
+    """What the API shows. Only admins, and the host until the start, see seat kinds, models, names and ids.
+    Everyone sees the join deadline; the joined count only when no seat is an agent's (it would tell them apart)."""
     mine = next((s for s in room.seats if user and s.user_id == user.id), None)
     you = {"seat_no": mine.seat_no, "ready": mine.ready} if mine else None
+    common = {"id": room.id, "game": room.game, "status": room.status, "seats_total": len(room.seats),
+              "min_players": LIMITS[room.game][0], "join_deadline": room.join_deadline()}
+    if all(s.kind == "person" for s in room.seats):
+        common["joined"] = sum(1 for s in room.seats if s.user_id)
     if user and (user.is_admin or (user.id == room.host_id and room.status == "lobby")):
         seats = [{k: v for k, v in asdict(s).items() if k != "role" or user.is_admin} for s in room.seats]
-        return {"id": room.id, "game": room.game, "status": room.status, "invite": room.invite, "seats": seats,
-                "settings": room.settings, "created_at": room.created_at, "you": you,
-                "seats_total": len(room.seats)}
-    return {"id": room.id, "game": room.game, "status": room.status, "seats_total": len(room.seats),
-            "you": {"ready": mine.ready} if mine else None,
+        return {**common, "invite": room.invite, "seats": seats, "settings": room.settings,
+                "created_at": room.created_at, "you": you}
+    return {**common, "you": {"ready": mine.ready} if mine else None,
             "settings": {k: v for k, v in room.settings.items() if k != "default_model"}}

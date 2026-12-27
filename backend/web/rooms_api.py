@@ -52,7 +52,8 @@ async def list_rooms(request: Request, user: User = Depends(current_user)):
 
 @router.post("/api/rooms", dependencies=guard)
 async def create(request: Request, user: User = Depends(consented)):
-    room = request.app.state.rooms.create((await _body(request)).get("game"), user)
+    body = await _body(request)
+    room = request.app.state.rooms.create(body.get("game"), user, body.get("players"))
     return _view(request, room, user)
 
 
@@ -97,14 +98,36 @@ async def kick(room_id: str, request: Request, user: User = Depends(current_user
     return _view(request, room, user)
 
 
+@router.post("/api/rooms/{room_id}/restart-timer", dependencies=guard)
+async def restart_timer(room_id: str, request: Request, user: User = Depends(current_user)):
+    return _view(request, request.app.state.rooms.restart_timer(room_id, user), user)
+
+
 @router.post("/api/rooms/{room_id}/start", dependencies=guard)
 async def start(room_id: str, request: Request, user: User = Depends(current_user)):
-    rooms, runner = request.app.state.rooms, request.app.state.runner
+    return _view(request, await launch(request.app.state, room_id, user), user)
+
+
+async def start_due(state):
+    """Starts each lobby that is full or whose join window ended with enough players (the app's loop calls this)."""
+    for room_id in state.rooms.due():
+        try:
+            await launch(state, room_id)
+        except RoomError:  # it changed meanwhile: someone left, or the host started it
+            pass
+
+
+async def launch(state, room_id: str, user: User | None = None):
+    """user: the host pressing Start; None: the server starting a due room."""
+    rooms, runner = state.rooms, state.runner
     if rooms.get(room_id).game not in PLAYABLE:
         raise RoomError(409, "this game can't be played with people yet")
-    key = keys.get(user.id)  # the host's own: it pays for this room's AI seats
     with rooms.lock:
-        if not key and not user.is_admin and paid_models(rooms._host_lobby(room_id, user)):
+        room = rooms.get(room_id)
+        key = keys.get(room.host_id)  # the host's own: it pays for this room's AI seats
+        if user:
+            rooms._host_lobby(room_id, user)
+        if not key and not room.host_is_admin and paid_models(room):
             raise RoomError(402, "AI models need your own OpenRouter key: add it on the Play page, "
                                  "or make every AI seat a mock player")
         room = rooms.start(room_id, user)
@@ -118,7 +141,7 @@ async def start(room_id: str, request: Request, user: User = Depends(current_use
         raise
     if room.status == "cancelled":  # an admin stopped it while its Mafia launcher started
         await asyncio.to_thread(runner.cancel, room.id)
-    return _view(request, room, user)
+    return room
 
 
 def paid_models(room) -> set[str]:

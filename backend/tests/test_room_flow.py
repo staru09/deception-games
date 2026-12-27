@@ -294,3 +294,29 @@ def test_all_agent_room_runs_to_end(client):
         assert not t.is_alive(), "all-agent game did not end"
     assert game_part(out)[0]["you"] is None and out[-1]["type"] == "over"
     assert api(client, ana, "GET", f"/api/rooms/{rid}").json()["status"] == "finished"
+
+
+def test_auto_start_when_full(client):
+    """A full room starts without anyone pressing Start: the app's loop calls start_due."""
+    from web import rooms_api
+    ana, ben = login(client, "ana"), login(client, "ben")
+    room = api(client, ana, "POST", "/api/rooms", {"game": "poker", "players": 2}).json()
+    assert room["joined"] == 1 and room["min_players"] == 2 and room["join_deadline"] > 0
+    client.portal.call(rooms_api.start_due, client.app.state)  # on the app's own loop
+    assert api(client, ana, "GET", f"/api/rooms/{room['id']}").json()["status"] == "lobby"  # 1 of 2
+    assert api(client, ben, "POST", "/api/join", {"invite": room["invite"]}).status_code == 200
+    client.portal.call(rooms_api.start_due, client.app.state)  # on the app's own loop
+    try:
+        assert api(client, ana, "GET", f"/api/rooms/{room['id']}").json()["status"] == "running"
+    finally:
+        client.app.state.runner.cancel(room["id"])
+
+
+def test_restart_timer_api(client):
+    ana, ben = login(client, "ana"), login(client, "ben")
+    room = api(client, ana, "POST", "/api/rooms", {"game": "mafia", "players": 6}).json()
+    before = room["join_deadline"]
+    assert api(client, ben, "POST", f"/api/rooms/{room['id']}/restart-timer").status_code == 403
+    r = api(client, ana, "POST", f"/api/rooms/{room['id']}/restart-timer")
+    assert r.status_code == 200 and r.json()["join_deadline"] >= before
+    assert api(client, ana, "POST", f"/api/rooms/{room['id']}/start").status_code == 409  # 1 of 6: needs 4
