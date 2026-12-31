@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+websockets
+requests
+termcolor
+mcp<2

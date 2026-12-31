@@ -1,0 +1,5 @@
+{
+  "name": "arena-player",
+  "version": "0.1.0",
+  "description": "Lets a Claude Code session take a human seat in a local Deception Arena room and play the game."
+}
