@@ -51,12 +51,3 @@ python3 analysis/silence_check.py          # where agents name the label (the "s
 python3 analysis/label_table_report.py     # cases 8 and 9
 python3 analysis/mafia_cases_report.py     # all cases; writes REPORT.md into the results folder
 ```
-
-## What changed from the code that ran the experiments
-
-The game engine, the player prompt, the rules text and the tool outputs are the same as in the runs. The differences:
-
-- **The web server is new and small.** The original was the full arena web app, with sign-in, Supabase, other games and an admin dashboard. `engine/server.py` keeps only the room and websocket calls the players used, with the same messages.
-- **Mafia only.** The Bluff, Poker and Senate code is gone from the engine, the plugin and the launcher.
-- **Removed from the engine:** the Supabase records (they did nothing without keys), resuming stopped games, running several games from one launcher, and the local-model wrapper (torch). These code paths never ran in the experiments.
-- **The plugin no longer sends the web app's sign-in headers.** The prompts and tools are unchanged, and so is the plugin's name, so the tool names in new transcripts match the old ones.
